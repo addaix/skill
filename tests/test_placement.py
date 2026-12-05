@@ -50,7 +50,7 @@ def make_repo(
         if bridge and location != ".claude/skills":
             link = root / ".claude" / "skills" / name
             link.parent.mkdir(parents=True, exist_ok=True)
-            link.symlink_to(os.path.relpath(d, link.parent))
+            link.symlink_to(os.path.relpath(d, link.parent), target_is_directory=True)
     if git:
         _git(root, "init", "-q")
         _git(root, "add", "-A")
