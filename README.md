@@ -124,6 +124,15 @@ These are dev/maintainer skills, so they're not bundled in the wheel — install
 them with `gh skill` as above. See `skill-package-setup` for the layout policy
 this repo follows (real files in `skills/`, relative symlinks in `.claude/skills/`).
 
+### Where should a package's skills live?
+
+Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](misc/docs/skill-placement-guide.md). To see what a repository does and move it to another method:
+
+```bash
+skill placement .                                    # the method in use, and any problem
+skill migrate-placement . --to package-data-skills   # dry run; add --apply to do it
+```
+
 Packages can also install their own GitHub-published skills programmatically via
 [`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](skill/install.py),
 a thin wrapper over the `gh skill` CLI (GitHub CLI 2.90 or later). Pass `pin='v1.2.0'` (a tag or a commit SHA) for a reproducible install that `gh skill update` leaves alone.

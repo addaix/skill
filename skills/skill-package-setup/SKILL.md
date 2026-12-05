@@ -55,6 +55,24 @@ per-skill symlinks in `.claude/skills/`.** Pick a named placement method
 | **`package-data-skills`** — only when the maintainer wants skills inside the wheel | `{pkg}/data/skills/<name>/` — ships via pip AND `gh skill`-discoverable | yes |
 | **`wheel-included-skills`** — repo layout, plus a build-time copy into the wheel | `skills/<name>/` at the root; hatch `force-include` copies it to `{pkg}/_skills` | yes |
 
+**Choosing.** The pros and cons for maintainers, users and agents are in
+`misc/docs/skill-placement-guide.md` (the one place they are kept). Ask, in order;
+the first "yes" decides:
+
+1. Maintainer-only skills (`<pkg>-dev-…`), or not a pip package? → `repo-skills`.
+2. Must the skills reach users with pip but no `gh` or no network (offline,
+   locked-down hosts, sandboxed agents)? No → `repo-skills`.
+3. Yes, and you want the conventional `skills/` layout too (hatchling, or a
+   `setup.py` for setuptools)? → `wheel-included-skills`; otherwise
+   `package-data-skills`.
+4. Separately: also shipping Claude Code commands, agents or MCP servers?
+   → add `plugin-marketplace` on top.
+
+**Default: `repo-skills`.** `skill placement .` names the method a repository
+uses (and any duplicate or broken bridge link); `skill migrate-placement . --to
+<method>` prints the plan, and `--apply` runs it (`git mv`, re-link
+`.claude/skills`, the hatch `force-include` edit, then a check).
+
 pip has no post-install hook, so no method puts skills into an agent host by
 itself: the README's `gh skill install … --agent <host>` line is the install
 story for every host. Don't move an existing `{pkg}/data/skills/` repo unless
@@ -96,6 +114,8 @@ its maintainer asks: `package-data-skills` is a supported method.
 
 ## Flow B — migrate an existing repo
 
+Between two named methods (or out of `.claude/skills/`), `skill migrate-placement
+. --to <method>` does steps 3 and 6 mechanically; run it without `--apply` first.
 Full commands in `references/migration-runbook.md`. Shape:
 
 1. **Inventory** real files vs symlinks; detect duplicates across locations.

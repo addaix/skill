@@ -8,6 +8,8 @@ Usage::
     python -m skill validate ./my-skill/
     python -m skill list
     python -m skill link-skills /path/to/project
+    python -m skill placement .
+    python -m skill migrate-placement . --to repo-skills
     python -m skill check-wheel-skills dist/my_pkg-0.1.0-py3-none-any.whl
     python -m skill install-completion
     python -m skill sources
@@ -211,6 +213,47 @@ def link_skills(
     return format_path_dict(result, verb="Linked")
 
 
+def placement(repo: str, *, package: str | None = None) -> str:
+    """Show which skill placement method a repository uses, and any problem."""
+    from skill.placement import detect_placement
+
+    return str(detect_placement(repo, package=package))
+
+
+def migrate_placement(
+    repo: str,
+    *,
+    to: str = "repo-skills",
+    package: str | None = None,
+    apply: bool = False,
+) -> str:
+    """Move a repository's skills to another placement method (dry run unless --apply).
+
+    Methods: repo-skills (default), package-data-skills, wheel-included-skills.
+    Moves with git mv, re-links .claude/skills, edits pyproject where mechanical,
+    then checks the result. See misc/docs/skill-placement-guide.md.
+    """
+    from skill.placement import apply_migration, plan_migration
+
+    try:
+        if not apply:
+            steps = plan_migration(repo, to, package=package)
+            if not steps:
+                return f"Already {to}: nothing to do."
+            return "\n".join(
+                [f"Dry run: {len(steps)} step(s) to {to}; --apply runs them."]
+                + [f"  {step}" for step in steps]
+            )
+        steps, after = apply_migration(repo, to, package=package)
+    except (ValueError, RuntimeError, FileExistsError) as e:
+        raise SystemExit(str(e)) from None
+    manual = [s for s in steps if s.kind == "manual"]
+    done = [s for s in steps if s.kind != "manual"]
+    lines = [f"Done: {len(done)} step(s)."] + [f"  {s}" for s in done]
+    lines += ["Still by hand:"] + [f"  {s}" for s in manual] if manual else []
+    return "\n".join(lines + ["", str(after)])
+
+
 #: The commands ``skill`` exposes, in the order they appear in ``--help``.
 COMMANDS = [
     search,
@@ -224,6 +267,8 @@ COMMANDS = [
     validate,
     show,
     link_skills,
+    placement,
+    migrate_placement,
     sources,
     install_completion,
 ]
