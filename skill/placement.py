@@ -575,7 +575,8 @@ def _link(root: Path, name: str, target: str, *, git: bool) -> None:
         link.unlink()
     elif link.exists():
         raise FileExistsError(f"{link} is a real file or folder; move it first")
-    link.symlink_to(target)
+    # Windows needs a directory link and native separators; POSIX ignores both.
+    link.symlink_to(Path(target), target_is_directory=True)
     rel = f"{BRIDGE_DIR}/{name}"
     if git and _git(root, "check-ignore", "-q", rel).returncode != 0:
         _git(root, "add", rel)
