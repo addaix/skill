@@ -265,3 +265,146 @@ def test_files_naming_the_old_folder_are_listed_for_a_manual_update(tmp_path):
     assert len(manual) == 1
     assert "demo_pkg/install.py" in manual[0].detail
     assert "SKILL.md" not in manual[0].detail
+
+
+def _tree(root):
+    return sorted(
+        p.relative_to(root).as_posix() for p in root.rglob("*") if ".git" not in p.parts
+    )
+
+
+class TestRefusesBeforeChanging:
+    """Every unsafe case is refused by the plan, so nothing moves (review findings)."""
+
+    def _refused(self, root, to, match):
+        before = _tree(root)
+        with pytest.raises(ValueError, match=match):
+            pl.apply_migration(root, to)
+        assert _tree(root) == before
+
+    def test_destination_exists(self, tmp_path):
+        root = make_repo(tmp_path, location="demo_pkg/data/skills")
+        (root / "skills" / "demo-a").mkdir(parents=True)
+        (root / "skills" / "demo-a" / "notes.txt").write_text("keep")
+        self._refused(root, "repo-skills", "skills/demo-a already exists")
+
+    def test_real_non_skill_folder_where_a_bridge_link_goes(self, tmp_path):
+        root = make_repo(tmp_path, bridge=False)
+        (root / ".claude" / "skills" / "demo-b").mkdir(parents=True)
+        (root / ".claude" / "skills" / "demo-b" / "x").write_text("x")
+        self._refused(root, "package-data-skills", "demo-b is a real folder")
+
+    def test_symlinked_skill_folder(self, tmp_path):
+        root = make_repo(tmp_path, location="demo_pkg/data/skills")
+        ext = tmp_path / "ext"
+        ext.mkdir()
+        (ext / "SKILL.md").write_text(SKILL_MD.format(name="ext"))
+        (root / "demo_pkg/data/skills/ext").symlink_to(ext)
+        self._refused(root, "repo-skills", "is a symlink")
+
+
+class TestEdgeLayouts:
+    def test_fixtures_and_other_packages_are_left_alone(self, tmp_path):
+        root = make_repo(tmp_path)
+        for d in ("tests/fixtures/skills/fake", "other_pkg/data/skills/other"):
+            (root / d).mkdir(parents=True)
+            (root / d / "SKILL.md").write_text(
+                SKILL_MD.format(name=d.rsplit("/", 1)[1])
+            )
+        (root / "other_pkg" / "__init__.py").write_text("")
+        state = pl.detect_placement(root)
+        assert state.method == "repo-skills"
+        assert sorted(state.others) == [
+            "other_pkg/data/skills/other",
+            "tests/fixtures/skills/fake",
+        ]
+        steps, after = pl.apply_migration(root, "package-data-skills")
+        assert after.method == "package-data-skills"
+        assert (root / "tests/fixtures/skills/fake/SKILL.md").is_file()
+        assert any("left alone" in s.detail for s in steps if s.kind == "manual")
+
+    def test_a_skill_holding_its_own_skills_folder_moves_whole(self, tmp_path):
+        root = make_repo(tmp_path)
+        inner = root / "skills/demo-a/examples/skills/inner"
+        inner.mkdir(parents=True)
+        (inner / "SKILL.md").write_text(SKILL_MD.format(name="inner"))
+        assert "inner" not in pl.detect_placement(root).skills
+        _, after = pl.apply_migration(root, "package-data-skills")
+        assert after.method == "package-data-skills"
+        assert (
+            root / "demo_pkg/data/skills/demo-a/examples/skills/inner/SKILL.md"
+        ).is_file()
+
+    def test_gitignored_bridge_still_links(self, tmp_path):
+        root = make_repo(tmp_path, bridge=False, git=False)
+        (root / ".gitignore").write_text(".claude/\n")
+        _git(root, "init", "-q")
+        _git(root, "add", "-A")
+        _git(root, "commit", "-q", "-m", "init")
+        _, after = pl.apply_migration(root, "package-data-skills")
+        assert _links(root)["demo-a"] == "../../demo_pkg/data/skills/demo-a"
+        assert after.problems == []
+
+    def test_a_problem_that_predates_the_move_does_not_fail_it(self, tmp_path):
+        root = make_repo(tmp_path)
+        (root / ".claude" / "skills" / "gone").symlink_to("../../skills/gone")
+        _, after = pl.apply_migration(root, "package-data-skills")
+        assert after.method == "package-data-skills"
+        assert any("broken link" in p for p in after.problems)
+
+
+class TestPyprojectEdits:
+    @pytest.mark.parametrize(
+        "entry",
+        [
+            "'skills' = 'demo_pkg/_skills'",
+            '"skills/" = "demo_pkg/_skills"',
+            '"skills" = "demo_pkg/_skills"  # copied at build',
+        ],
+    )
+    def test_removal_handles_quoting_slashes_and_comments(self, tmp_path, entry):
+        pyproject = (
+            PYPROJECT + f"\n[tool.hatch.build.targets.wheel.force-include]\n{entry}\n"
+        )
+        root = make_repo(tmp_path, pyproject=pyproject)
+        assert pl.detect_placement(root).method == "wheel-included-skills"
+        steps, after = pl.apply_migration(root, "repo-skills")
+        assert [s.kind for s in steps] == ["pyproject"]
+        assert after.method == "repo-skills"
+        assert (root / "pyproject.toml").read_text() == PYPROJECT
+
+    def test_inline_table_is_a_manual_step_and_the_file_is_untouched(self, tmp_path):
+        pyproject = PYPROJECT + (
+            '\n[tool.hatch.build.targets.wheel]\nforce-include = { "skills" = "demo_pkg/_skills" }\n'
+        )
+        root = make_repo(tmp_path, pyproject=pyproject)
+        steps, _ = pl.apply_migration(root, "repo-skills")
+        assert [s.kind for s in steps] == ["manual"]
+        assert (root / "pyproject.toml").read_text() == pyproject
+
+    def test_dotted_key_add_is_a_manual_step_never_invalid_toml(self, tmp_path):
+        pyproject = PYPROJECT + (
+            '\n[tool.hatch.build.targets.wheel]\nforce-include."LICENSE" = "demo_pkg/LICENSE"\n'
+        )
+        root = make_repo(tmp_path, pyproject=pyproject)
+        steps, _ = pl.apply_migration(root, "wheel-included-skills")
+        assert [s.kind for s in steps] == ["manual"]
+        assert (root / "pyproject.toml").read_text() == pyproject
+
+    def test_crlf_is_kept(self, tmp_path):
+        root = make_repo(tmp_path, pyproject=PYPROJECT.replace("\n", "\r\n"))
+        pl.apply_migration(root, "wheel-included-skills")
+        data = (root / "pyproject.toml").read_bytes()
+        assert b"\r\n" in data and b"\n" not in data.replace(b"\r\n", b"")
+        assert pl.detect_placement(root).method == "wheel-included-skills"
+
+
+def test_moving_out_of_top_level_skills_lists_no_prose_files(tmp_path):
+    root = make_repo(tmp_path, git=False)
+    (root / "README.md").write_text("This package has many skills/ and abilities.\n")
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "init")
+    assert [
+        s for s in pl.plan_migration(root, "package-data-skills") if s.kind == "manual"
+    ] == []

@@ -57,12 +57,12 @@ per-skill symlinks in `.claude/skills/`.** Pick a named placement method
 
 **Choosing.** The pros and cons for maintainers, users and agents are in
 `misc/docs/skill-placement-guide.md` (the one place they are kept). Ask, in order;
-the first "yes" decides:
+the first that settles it decides:
 
 1. Maintainer-only skills (`<pkg>-dev-…`), or not a pip package? → `repo-skills`.
-2. Must the skills reach users with pip but no `gh` or no network (offline,
-   locked-down hosts, sandboxed agents)? No → `repo-skills`.
-3. Yes, and you want the conventional `skills/` layout too (hatchling, or a
+2. Do the skills only need to reach users who have `gh` and a network?
+   → `repo-skills`. (Offline, locked-down hosts, sandboxed agents: go on.)
+3. Skills must ride in the wheel, and you want the conventional `skills/` layout too (hatchling, or a
    `setup.py` for setuptools)? → `wheel-included-skills`; otherwise
    `package-data-skills`.
 4. Separately: also shipping Claude Code commands, agents or MCP servers?

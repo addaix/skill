@@ -30,6 +30,7 @@ from skill import link_skills as _link_skills
 from skill import sources as _sources
 from skill import check_dependencies
 from skill.wheel import check_wheel_skills as _check_wheel_skills
+from skill.placement import DEFAULT_METHOD
 from skill.stores import LocalSkillStore
 from skill.completion import install_completion, maybe_hint_completion
 from skill.cli_format import (
@@ -223,7 +224,7 @@ def placement(repo: str, *, package: str | None = None) -> str:
 def migrate_placement(
     repo: str,
     *,
-    to: str = "repo-skills",
+    to: str = DEFAULT_METHOD,
     package: str | None = None,
     apply: bool = False,
 ) -> str:
@@ -245,7 +246,7 @@ def migrate_placement(
                 + [f"  {step}" for step in steps]
             )
         steps, after = apply_migration(repo, to, package=package)
-    except (ValueError, RuntimeError, FileExistsError) as e:
+    except (ValueError, RuntimeError, OSError) as e:
         raise SystemExit(str(e)) from None
     manual = [s for s in steps if s.kind == "manual"]
     done = [s for s in steps if s.kind != "manual"]

@@ -37,11 +37,11 @@ In every method the real files live in one non-hidden place, and `.claude/skills
 
 ## The questions that decide it
 
-Ask them in order; the first "yes" decides.
+Ask them in order; the first one that settles it decides.
 
 1. **Are the skills for the package's maintainers only** (`<pkg>-dev-…`, `metadata.audience: developers`), or is the repository not a pip package at all? → `repo-skills`. A maintainer skill never ships in a wheel.
-2. **Must the skills reach users who have pip but no `gh` or no network** (offline or air-gapped installs, locked-down hosts, agents in a sandbox)? If no → `repo-skills`.
-3. If yes: **do you want the conventional top-level `skills/` layout as well?** Yes, and the build backend is hatchling (or you accept a `setup.py` for setuptools) → `wheel-included-skills`. No, or the skills already live in `<pkg>/data/skills/` and the maintainer is content there → `package-data-skills`.
+2. **Do the skills only need to reach users who have `gh` and a network?** → `repo-skills`. If some users have pip but no `gh` or no network (offline or air-gapped installs, locked-down hosts, agents in a sandbox), go on.
+3. **Do you want the conventional top-level `skills/` layout as well?** Yes, and the build backend is hatchling (or you accept a `setup.py` for setuptools) → `wheel-included-skills`. No, or the skills already live in `<pkg>/data/skills/` and the maintainer is content there → `package-data-skills`.
 4. **Independently: does the package also ship Claude Code commands, agents or MCP servers that should install together?** → add `plugin-marketplace` on top of the method chosen above.
 
 An existing `<pkg>/data/skills/` repository is already on a supported method: move it only when its maintainer wants the default.
@@ -54,4 +54,4 @@ skill migrate-placement . --to repo-skills         # dry run: prints the plan, c
 skill migrate-placement . --to repo-skills --apply # git mv the skills, re-link .claude/skills, edit pyproject, validate
 ```
 
-`migrate-placement` moves the real skill folders with `git mv` (history follows), rewrites each `.claude/skills/<name>` bridge link to the new place, edits `pyproject.toml` where the change is mechanical (the hatch `force-include` entry of `wheel-included-skills`), and checks afterwards that every skill exists once and every bridge link resolves. What it cannot do safely (setuptools package data, a `setup.py`) it prints as a manual step. `plugin-marketplace` is additive, so it is not a migration target.
+`migrate-placement` first checks every step and refuses, changing nothing, when one is unsafe (a skill with real files in two places, a destination that already exists, a real folder where a bridge link goes). Then it moves the real skill folders with `git mv` (history follows), rewrites each `.claude/skills/<name>` bridge link to the new place, edits `pyproject.toml` where the change is mechanical (the hatch `force-include` entry of `wheel-included-skills`), and checks afterwards that every skill exists once and every bridge link resolves. A pyproject edit is made only when the result parses and changes nothing else; otherwise, and for setuptools package data or a `setup.py`, it prints a manual step, as it does for code and config files that name a package-data folder it emptied. Skill folders outside the placement locations (test fixtures, another package's skills) are left alone. Bridge links are POSIX symlinks; on Windows they need Developer Mode or `core.symlinks`. `plugin-marketplace` is additive, so it is not a migration target.
