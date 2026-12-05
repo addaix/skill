@@ -1,6 +1,8 @@
 """Tests for install_from_package / find_package_skills and the gh-install scope."""
 
 import importlib
+import importlib.metadata
+import os
 import subprocess
 import sys
 
@@ -11,6 +13,22 @@ from skill import find_package_skills, install_from_package, install_from_github
 install_mod = importlib.import_module("skill.install")
 
 _SKILL = "---\nname: {name}\ndescription: Does {name} things. Use when testing.\n---\n\n# {name}\n\nBody.\n"
+
+
+def _refresh_discovery():
+    """Make the import system and ``importlib.metadata`` re-read ``sys.path`` folders.
+
+    ``importlib.invalidate_caches()`` alone is not enough before Python 3.11: it leaves
+    ``importlib.metadata``'s own per-folder listing, which is reused while the folder's
+    mtime is unchanged. A lookup that fails (``no-such-dist``) caches the empty listing,
+    and a distribution created within the filesystem's mtime tick (Windows: coarse) is then
+    invisible. That was the intermittent ``is not installed`` of skill#47.
+    """
+    importlib.invalidate_caches()
+    try:
+        importlib.metadata.MetadataPathFinder.invalidate_caches()
+    except TypeError:  # 3.10 forgot the @classmethod: clear the cache it clears
+        importlib.metadata.FastPath.__new__.cache_clear()
 
 
 def _make_dist(
@@ -29,7 +47,7 @@ def _make_dist(
         f"Metadata-Version: 2.1\nName: {dist}\nVersion: 1.0\n"
     )
     (info / "top_level.txt").write_text(pkg + "\n")
-    importlib.invalidate_caches()
+    _refresh_discovery()
     return package
 
 
@@ -38,7 +56,7 @@ def fake_dist(tmp_path, monkeypatch):
     site = tmp_path / "site"
     site.mkdir()
     monkeypatch.syspath_prepend(str(site))
-    importlib.invalidate_caches()
+    _refresh_discovery()
     yield site
     sys.modules.pop("demo_pkg", None)
 
@@ -48,6 +66,20 @@ def test_find_package_skills_both_layouts(fake_dist, subpath):
     # the distribution name differs from the package name: metadata, not a folder guess
     _make_dist(fake_dist, subpath=subpath)
     assert find_package_skills("demo-dist").parts[-len(subpath) :] == subpath
+
+
+def test_a_distribution_made_after_a_failed_lookup_is_found_with_an_unmoved_mtime(
+    fake_dist,
+):
+    """The skill#47 race, made deterministic: the folder's mtime does not move."""
+    with pytest.raises(LookupError, match="not installed"):
+        find_package_skills("late-dist")  # caches the empty listing of the folder
+    before = os.stat(fake_dist).st_mtime_ns
+    _make_dist(fake_dist, dist="late-dist", pkg="late_pkg", skills=("alpha",))
+    os.utime(fake_dist, ns=(before, before))  # a coarse filesystem clock
+    _refresh_discovery()
+    assert find_package_skills("late-dist").name == "_skills"
+    sys.modules.pop("late_pkg", None)
 
 
 def test_missing_distribution_and_no_skills(fake_dist):
@@ -155,7 +187,7 @@ def _make_editable_dist(
             else url
         )
     )
-    importlib.invalidate_caches()
+    _refresh_discovery()
 
 
 @pytest.mark.parametrize("mapping", [_HATCH_MAPPING, _SETUPTOOLS_MAPPING])
