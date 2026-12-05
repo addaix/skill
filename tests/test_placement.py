@@ -60,7 +60,11 @@ def make_repo(
 
 def _links(root):
     bridge = root / ".claude" / "skills"
-    return {p.name: os.readlink(p) for p in sorted(bridge.iterdir()) if p.is_symlink()}
+    return {
+        p.name: os.readlink(p).replace("\\", "/")
+        for p in sorted(bridge.iterdir())
+        if p.is_symlink()
+    }
 
 
 class TestDetect:

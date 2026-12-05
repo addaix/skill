@@ -186,7 +186,8 @@ def _bridge(repo_root: Path) -> tuple[dict[str, str], dict[str, str]]:
         return links, real
     for entry in sorted(bridge.iterdir()):
         if entry.is_symlink():
-            links[entry.name] = str(entry.readlink())
+            # readlink gives backslashes on Windows; compare as POSIX paths
+            links[entry.name] = str(entry.readlink()).replace("\\", "/")
         elif entry.is_dir() and (entry / _SKILL_MARKER).is_file():
             real[entry.name] = entry.relative_to(repo_root).as_posix()
     return links, real
