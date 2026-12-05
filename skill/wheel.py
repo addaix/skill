@@ -247,7 +247,7 @@ def _is_tracked(path: str, tracked: set[str]) -> bool:
     return any("/".join(parts[:i]) in tracked for i in range(1, len(parts)))
 
 
-def _repo_skill_md_locations(repo_root: Path) -> dict[str, list[str]]:
+def repo_skill_md_locations(repo_root: Path) -> dict[str, list[str]]:
     """``{skill name: [repo-relative dirs]}`` for every real ``skills/<name>/SKILL.md``
     in the repository: the places ``gh skill`` discovers (a ``skills`` folder at any
     non-hidden depth). Links are not followed (``.claude/skills`` links are bridges),
@@ -466,7 +466,7 @@ def check_wheel_skills(
             f"{extra}: in the wheel's {prefix}/ but not in the repository's {source}/"
         )
 
-    for name, places in _repo_skill_md_locations(repo_root).items():
+    for name, places in repo_skill_md_locations(repo_root).items():
         if name in repo_skills and len(places) > 1:
             report.problems.append(
                 f"{name}: the repository holds it in {len(places)} places: {', '.join(places)}"
