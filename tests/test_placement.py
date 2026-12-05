@@ -40,7 +40,7 @@ def make_repo(
     root = tmp_path / "demo-pkg"
     (root / "demo_pkg").mkdir(parents=True)
     (root / "demo_pkg" / "__init__.py").write_text("")
-    (root / "pyproject.toml").write_text(pyproject)
+    (root / "pyproject.toml").write_bytes(pyproject.encode())  # no newline translation
     for name in names:
         d = root / location / name
         d.mkdir(parents=True)
