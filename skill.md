@@ -1,4 +1,4 @@
-> built 2026-11-24 05:56 UTC from 39286b1 (master) · skill 0.1.28. Details: build_info.json
+> built 2026-12-05 17:31 UTC from 547d798 (master) · skill 0.1.29. Details: build_info.json
 
 # index.html.md
 
@@ -128,6 +128,15 @@ gh skill install thorwhalen/skill skill-sync
 These are dev/maintainer skills, so they’re not bundled in the wheel — install
 them with `gh skill` as above. See `skill-package-setup` for the layout policy
 this repo follows (real files in `skills/`, relative symlinks in `.claude/skills/`).
+
+### Where should a package’s skills live?
+
+Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](). To see what a repository does and move it to another method:
+
+```bash
+skill placement .                                    # the method in use, and any problem
+skill migrate-placement . --to package-data-skills   # dry run; add --apply to do it
+```
 
 Packages can also install their own GitHub-published skills programmatically via
 [`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](),
@@ -1140,6 +1149,7 @@ True
 | [`config`](_autosummary/skill.config.html.md#module-skill.config)                                     | Configuration management via platformdirs and TOML.                       |
 | [`create`](_autosummary/skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally.                                  |
 | [`install`](_autosummary/skill.install.html.md#skill.install)(key, \*[, agent_targets, scope, ...])    | Install a skill into one or more agent target directories.                |
+| [`placement`](_autosummary/skill.placement.html.md#module-skill.placement)                               | Detect a repository's skill placement method, and move it to another one. |
 | [`profiles`](_autosummary/skill.profiles.html.md#module-skill.profiles)                                 | Per-host validation profiles for SKILL.md, and a YAML-safety check.       |
 | [`registry`](_autosummary/skill.registry.html.md#module-skill.registry)                                 | Generic plugin registry with entry point discovery.                       |
 | [`search`](_autosummary/skill.search.html.md#skill.search)(query, \*[, max_results, local_only, ...]) | Search for skills across local index and remote backends.                 |
@@ -1170,6 +1180,145 @@ was installed.
   * **store** ([`LocalSkillStore`](_autosummary/skill.stores.html.md#skill.stores.LocalSkillStore) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Skill store to read from. Uses default if None.
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
+
+# _autosummary/skill.placement.html.md
+
+# skill.placement
+
+Detect a repository’s skill placement method, and move it to another one.
+
+The methods are named in `misc/docs/skill-placement-methods.md` (addaix/skill#8) and
+weighed against each other in `misc/docs/skill-placement-guide.md` (addaix/skill#9):
+
+- `repo-skills` (the default): real files in `skills/<name>/` at the repository root;
+- `package-data-skills`: real files in `<pkg>/data/skills/<name>/`;
+- `wheel-included-skills`: real files in `skills/<name>/`, which the build copies into
+  the wheel as `<pkg>/_skills/` (a hatch `force-include` entry).
+
+In every method `.claude/skills/<name>` is a relative symlink to the real folder (the
+bridge Claude Code reads). `plugin-marketplace` is additive, so it is not a target.
+
+[`detect_placement()`](_autosummary/skill.placement.html.md#skill.placement.detect_placement) reports what a repository does now; [`plan_migration()`](_autosummary/skill.placement.html.md#skill.placement.plan_migration)
+lists the steps to another method without changing anything, and refuses when a step
+could not be done safely; [`apply_migration()`](_autosummary/skill.placement.html.md#skill.placement.apply_migration) checks every step first, then runs
+them (`git mv`, re-link the bridge, edit `pyproject.toml` where the edit is
+mechanical and verified) and checks the result. Bridge links are POSIX symlinks.
+
+```pycon
+>>> method_dir("repo-skills")
+'skills'
+>>> method_dir("package-data-skills", package_dir="src/my_pkg")
+'src/my_pkg/data/skills'
+```
+
+### Module Attributes
+
+| [`PLACEMENT_METHODS`](_autosummary/skill.placement.html.md#skill.placement.PLACEMENT_METHODS)   | The methods a repository can be moved to, default first.                         |
+|----------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| [`DEFAULT_METHOD`](_autosummary/skill.placement.html.md#skill.placement.DEFAULT_METHOD)      | The method a package uses unless a reason in the placement guide says otherwise. |
+
+### Functions
+
+| [`method_dir`](_autosummary/skill.placement.html.md#skill.placement.method_dir)(method, \*[, package_dir])     | The repository-relative folder that holds the real skill files of `method`.   |
+|--------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
+| [`detect_placement`](_autosummary/skill.placement.html.md#skill.placement.detect_placement)([repo_root, package])    | The placement method `repo_root` uses now, with any problem found.            |
+| [`plan_migration`](_autosummary/skill.placement.html.md#skill.placement.plan_migration)([repo_root, to, package])  | The steps that move `repo_root` to method `to`.                               |
+| [`apply_migration`](_autosummary/skill.placement.html.md#skill.placement.apply_migration)([repo_root, to, package]) | Check every step, run them, and return them with the placement after.         |
+
+### Classes
+
+| [`Placement`](_autosummary/skill.placement.html.md#skill.placement.Placement)(repo_root, method[, package, ...])   | What a repository does now: its method, its skills and its bridge links.                                               |
+|-------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
+| [`Step`](_autosummary/skill.placement.html.md#skill.placement.Step)(kind, detail[, src, dst, content])        | One change [`apply_migration()`](_autosummary/skill.placement.html.md#skill.placement.apply_migration) makes, or a `manual` one it only prints. |
+
+### skill.placement.DEFAULT_METHOD *= 'repo-skills'*
+
+The method a package uses unless a reason in the placement guide says otherwise.
+
+### skill.placement.PLACEMENT_METHODS *= ('repo-skills', 'package-data-skills', 'wheel-included-skills')*
+
+The methods a repository can be moved to, default first.
+
+### *class* skill.placement.Placement(repo_root, method, package=None, package_dir=None, backend=None, skills=dict(), others=list(), linked=list(), bridge=dict(), problems=list())
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+What a repository does now: its method, its skills and its bridge links.
+
+#### bridge *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+`{name: link target}` for `.claude/skills` links; `""` for a real folder.
+
+#### *property* duplicates *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [list](https://docs.python.org/3/builtins/stdtypes.html#list)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]]*
+
+Skills with real files in more than one place.
+
+#### linked *: [list](https://docs.python.org/3/builtins/stdtypes.html#list)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+never moved.
+
+* **Type:**
+  Skill folders in a placement location that are symlinks
+
+#### method *: [str](https://docs.python.org/3/builtins/stdtypes.html#str)*
+
+One of [`PLACEMENT_METHODS`](_autosummary/skill.placement.html.md#skill.placement.PLACEMENT_METHODS), or `claude-only` (real files only in
+`.claude/skills`), `mixed` (more than one location) or `none`.
+
+#### others *: [list](https://docs.python.org/3/builtins/stdtypes.html#list)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]*
+
+Skill folders outside every placement location (test fixtures, a second
+package): reported, never moved.
+
+#### skills *: [dict](https://docs.python.org/3/builtins/stdtypes.html#dict)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [list](https://docs.python.org/3/builtins/stdtypes.html#list)[[str](https://docs.python.org/3/builtins/stdtypes.html#str)]]*
+
+`{name: [repo-relative folders holding its real files]}`, in placement
+locations only.
+
+### *class* skill.placement.Step(kind, detail, src=None, dst=None, content=None)
+
+Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
+
+One change [`apply_migration()`](_autosummary/skill.placement.html.md#skill.placement.apply_migration) makes, or a `manual` one it only prints.
+
+### skill.placement.apply_migration(repo_root='.', to='repo-skills', , package=None)
+
+Check every step, run them, and return them with the placement after.
+
+The checks of [`plan_migration()`](_autosummary/skill.placement.html.md#skill.placement.plan_migration) run before the first change. Moves use
+`git mv` for tracked folders, so history follows. `manual` steps are
+returned, not run. Raises `RuntimeError` when the result is not `to` or has
+a problem it did not have before, unless a manual step explains why.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Step`](_autosummary/skill.placement.html.md#skill.placement.Step)], [`Placement`](_autosummary/skill.placement.html.md#skill.placement.Placement)]
+
+### skill.placement.detect_placement(repo_root='.', , package=None)
+
+The placement method `repo_root` uses now, with any problem found.
+
+* **Return type:**
+  [`Placement`](_autosummary/skill.placement.html.md#skill.placement.Placement)
+
+### skill.placement.method_dir(method, , package_dir=None)
+
+The repository-relative folder that holds the real skill files of `method`.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### skill.placement.plan_migration(repo_root='.', to='repo-skills', , package=None)
+
+The steps that move `repo_root` to method `to`. Changes nothing.
+
+Raises `ValueError` when a step could not be done safely: a skill with real
+files in two places (which copy is real is the maintainer’s call), a
+destination that already exists, a real non-skill folder where a bridge link
+goes.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Step`](_autosummary/skill.placement.html.md#skill.placement.Step)]
 
 
 # _autosummary/skill.profiles.html.md
@@ -1855,16 +2004,18 @@ setup(
 
 # About this build
 
-This documentation was built on **2026-11-24 05:56 UTC** from commit <a href="https://github.com/addaix/skill/commit/39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755"><code>39286b1</code></a> on branch <code>master</code>, for **skill 0.1.28** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-05 17:31 UTC** from commit <a href="https://github.com/addaix/skill/commit/547d798147df1edfc346693ff5b787c1bb23d7e3"><code>547d798</code></a> on branch <code>master</code>, for **skill 0.1.29** (from <code>pyproject.toml</code>).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.29) is behind the latest release on PyPI (0.1.30): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                                                                                                                                     |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/skill/commit/39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755"><code>39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755</code></a> |
+| Commit              | <a href="https://github.com/addaix/skill/commit/547d798147df1edfc346693ff5b787c1bb23d7e3"><code>547d798147df1edfc346693ff5b787c1bb23d7e3</code></a> |
 | Branch              | <code>master</code>                                                                                                                                 |
 | Tags at this commit | none                                                                                                                                                |
 | Working tree        | clean                                                                                                                                               |
@@ -1875,15 +2026,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/skill</code>                                                                  |
-| Run          | <a href="https://github.com/addaix/skill/actions/runs/45336697502">45336697502</a>         |
+| Run          | <a href="https://github.com/addaix/skill/actions/runs/47548192883">47548192883</a>         |
 | Ref          | <code>refs/heads/master</code>                                                             |
-| Event commit | <code>39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755</code> (in the history of the built commit) |
+| Event commit | <code>547d798147df1edfc346693ff5b787c1bb23d7e3</code> (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.25  |
+| epythet  | 0.2.26  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -1902,14 +2053,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/skill/0.1.28/">0.1.28</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/skill/0.1.30/">0.1.30</a>, newer than the documented version (0.1.29).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755
-pip install "epythet==0.2.25"
+git checkout 547d798147df1edfc346693ff5b787c1bb23d7e3
+pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

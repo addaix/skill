@@ -1,0 +1,29 @@
+skill.placement
+===============
+
+.. automodule:: skill.placement
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      PLACEMENT_METHODS
+      DEFAULT_METHOD
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      method_dir
+      detect_placement
+      plan_migration
+      apply_migration
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Placement
+      Step
+   

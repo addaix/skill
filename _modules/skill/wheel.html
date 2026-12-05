@@ -123,6 +123,7 @@
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/skill.config.html">skill.config</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/skill.create.html">skill.create</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/skill.install.html">skill.install</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../_autosummary/skill.placement.html">skill.placement</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/skill.profiles.html">skill.profiles</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/skill.registry.html">skill.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="../../_autosummary/skill.search.html">skill.search</a></li>
@@ -438,7 +439,7 @@
 </span><span id="line-247">    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">parts</span><span class="p">[:</span><span class="n">i</span><span class="p">])</span> <span class="ow">in</span> <span class="n">tracked</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)))</span>
 </span><span id="line-248">
 </span><span id="line-249">
-</span><span id="line-250"><span class="k">def</span><span class="w"> </span><span class="nf">_repo_skill_md_locations</span><span class="p">(</span><span class="n">repo_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
+</span><span id="line-250"><span class="k">def</span><span class="w"> </span><span class="nf">repo_skill_md_locations</span><span class="p">(</span><span class="n">repo_root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]]:</span>
 </span><span id="line-251"><span class="w">    </span><span class="sd">"""``{skill name: [repo-relative dirs]}`` for every real ``skills/&lt;name&gt;/SKILL.md``</span>
 </span><span id="line-252"><span class="sd">    in the repository: the places ``gh skill`` discovers (a ``skills`` folder at any</span>
 </span><span id="line-253"><span class="sd">    non-hidden depth). Links are not followed (``.claude/skills`` links are bridges),</span>
@@ -659,7 +660,7 @@
 </span><span id="line-466">            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">extra</span><span class="si">}</span><span class="s2">: in the wheel's </span><span class="si">{</span><span class="n">prefix</span><span class="si">}</span><span class="s2">/ but not in the repository's </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">/"</span>
 </span><span id="line-467">        <span class="p">)</span>
 </span><span id="line-468">
-</span><span id="line-469">    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">places</span> <span class="ow">in</span> <span class="n">_repo_skill_md_locations</span><span class="p">(</span><span class="n">repo_root</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+</span><span id="line-469">    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">places</span> <span class="ow">in</span> <span class="n">repo_skill_md_locations</span><span class="p">(</span><span class="n">repo_root</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
 </span><span id="line-470">        <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">repo_skills</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">places</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
 </span><span id="line-471">            <span class="n">report</span><span class="o">.</span><span class="n">problems</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
 </span><span id="line-472">                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: the repository holds it in </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">places</span><span class="p">)</span><span class="si">}</span><span class="s2"> places: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">places</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
@@ -712,7 +713,7 @@
 </footer>
     </div>
     
-    <script src="../../_static/documentation_options.js?v=34399df3"></script>
+    <script src="../../_static/documentation_options.js?v=904119ea"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

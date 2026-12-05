@@ -93,6 +93,7 @@
 <li class="toctree-l3"><a class="reference internal" href="skill.config.html">skill.config</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.create.html">skill.create</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.install.html">skill.install</a></li>
+<li class="toctree-l3"><a class="reference internal" href="skill.placement.html">skill.placement</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.profiles.html">skill.profiles</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.registry.html">skill.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.search.html">skill.search</a></li>
@@ -234,25 +235,28 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="skill.install.html#skill.install" title="skill.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a>(key, *[, agent_targets, scope, ...])</p></td>
 <td><p>Install a skill into one or more agent target directories.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="skill.profiles.html#module-skill.profiles" title="skill.profiles"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profiles</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="skill.placement.html#module-skill.placement" title="skill.placement"><code class="xref py py-obj docutils literal notranslate"><span class="pre">placement</span></code></a></p></td>
+<td><p>Detect a repository's skill placement method, and move it to another one.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="skill.profiles.html#module-skill.profiles" title="skill.profiles"><code class="xref py py-obj docutils literal notranslate"><span class="pre">profiles</span></code></a></p></td>
 <td><p>Per-host validation profiles for SKILL.md, and a YAML-safety check.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="skill.registry.html#module-skill.registry" title="skill.registry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">registry</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="skill.registry.html#module-skill.registry" title="skill.registry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">registry</span></code></a></p></td>
 <td><p>Generic plugin registry with entry point discovery.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="skill.search.html#skill.search" title="skill.search"><code class="xref py py-obj docutils literal notranslate"><span class="pre">search</span></code></a>(query, *[, max_results, local_only, ...])</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="skill.search.html#skill.search" title="skill.search"><code class="xref py py-obj docutils literal notranslate"><span class="pre">search</span></code></a>(query, *[, max_results, local_only, ...])</p></td>
 <td><p>Search for skills across local index and remote backends.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="skill.stores.html#module-skill.stores" title="skill.stores"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stores</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="skill.stores.html#module-skill.stores" title="skill.stores"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stores</span></code></a></p></td>
 <td><p>Storage layer: LocalSkillStore and SourcedSkillStore via dol.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="skill.translate.html#module-skill.translate" title="skill.translate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">translate</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="skill.translate.html#module-skill.translate" title="skill.translate"><code class="xref py py-obj docutils literal notranslate"><span class="pre">translate</span></code></a></p></td>
 <td><p>Format translators: SKILL.md &lt;-&gt; agent-specific formats.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="skill.util.html#module-skill.util" title="skill.util"><code class="xref py py-obj docutils literal notranslate"><span class="pre">util</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="skill.util.html#module-skill.util" title="skill.util"><code class="xref py py-obj docutils literal notranslate"><span class="pre">util</span></code></a></p></td>
 <td><p>Pure helpers with zero internal imports.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="skill.wheel.html#module-skill.wheel" title="skill.wheel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">wheel</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="skill.wheel.html#module-skill.wheel" title="skill.wheel"><code class="xref py py-obj docutils literal notranslate"><span class="pre">wheel</span></code></a></p></td>
 <td><p>The <code class="docutils literal notranslate"><span class="pre">wheel-included-skills</span></code> placement method: a tested build recipe.</p></td>
 </tr>
 </tbody>
@@ -277,7 +281,7 @@
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=34399df3"></script>
+<script src="../_static/documentation_options.js?v=904119ea"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

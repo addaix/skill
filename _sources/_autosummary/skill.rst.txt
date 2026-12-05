@@ -27,6 +27,7 @@
    config
    create
    install
+   placement
    profiles
    registry
    search

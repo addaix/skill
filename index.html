@@ -92,6 +92,7 @@
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.config.html">skill.config</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.create.html">skill.create</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.install.html">skill.install</a></li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.placement.html">skill.placement</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.profiles.html">skill.profiles</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.registry.html">skill.registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.search.html">skill.search</a></li>
@@ -248,10 +249,18 @@ see a one-time hint reminding you to run <code class="docutils literal notransla
 <p>These are dev/maintainer skills, so they’re not bundled in the wheel — install
 them with <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">skill</span></code> as above. See <code class="docutils literal notranslate"><span class="pre">skill-package-setup</span></code> for the layout policy
 this repo follows (real files in <code class="docutils literal notranslate"><span class="pre">skills/</span></code>, relative symlinks in <code class="docutils literal notranslate"><span class="pre">.claude/skills/</span></code>).</p>
+<section id="where-should-a-package-s-skills-live">
+<span id="where-should-a-packages-skills-live"></span><h3>Where should a package’s skills live?<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#where-should-a-package-s-skills-live" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#where-should-a-package-s-skills-live'">¶</a></h3>
+<p>Four named placement methods (<code class="docutils literal notranslate"><span class="pre">repo-skills</span></code>, the default; <code class="docutils literal notranslate"><span class="pre">package-data-skills</span></code>; <code class="docutils literal notranslate"><span class="pre">wheel-included-skills</span></code>; and the additive <code class="docutils literal notranslate"><span class="pre">plugin-marketplace</span></code>), with their pros and cons for maintainers, users and agents, and the questions that decide between them: <a class="reference external" href="https://github.com/addaix/skill/blob/HEAD/misc/docs/skill-placement-guide.md" rel="nofollow noopener"><span class="xref myst">misc/docs/skill-placement-guide.md</span><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>. To see what a repository does and move it to another method:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><code><span id="line-1">skill<span class="w"> </span>placement<span class="w"> </span>.<span class="w">                                    </span><span class="c1"># the method in use, and any problem</span>
+</span><span id="line-2">skill<span class="w"> </span>migrate-placement<span class="w"> </span>.<span class="w"> </span>--to<span class="w"> </span>package-data-skills<span class="w">   </span><span class="c1"># dry run; add --apply to do it</span>
+</span></code></pre></div>
+</div>
 <p>Packages can also install their own GitHub-published skills programmatically via
 <a class="reference external" href="https://github.com/addaix/skill/blob/HEAD/skill/install.py" rel="nofollow noopener"><span class="xref myst"><code class="docutils literal notranslate"><span class="pre">skill.install_from_github(repo,</span> <span class="pre">names,</span> <span class="pre">agent='claude-code',</span> <span class="pre">pin=None)</span></code></span><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>,
 a thin wrapper over the <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">skill</span></code> CLI (GitHub CLI 2.90 or later). Pass <code class="docutils literal notranslate"><span class="pre">pin='v1.2.0'</span></code> (a tag or a commit SHA) for a reproducible install that <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">skill</span> <span class="pre">update</span></code> leaves alone.</p>
 <p><code class="docutils literal notranslate"><span class="pre">skill</span></code> does not try to be an installer for every host: <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">skill</span></code> and <a class="reference external" href="https://github.com/vercel-labs/skills" rel="nofollow noopener"><code class="docutils literal notranslate"><span class="pre">npx</span> <span class="pre">skills</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a> cover dozens of hosts, with pinning and lockfiles. What they do not do is check a skill: <code class="docutils literal notranslate"><span class="pre">npx</span> <span class="pre">skills</span> <span class="pre">add</span></code> installs a skill whose <code class="docutils literal notranslate"><span class="pre">name</span></code> is invalid. Run <code class="docutils literal notranslate"><span class="pre">skill</span> <span class="pre">validate</span></code> before either.</p>
+</section>
 </section>
 <section id="plugin-system">
 <h2>Plugin System<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#plugin-system" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#plugin-system'">¶</a></h2>
@@ -306,7 +315,7 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 
 </section>
 </section>
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-11-24 05:56 UTC from <a href="https://github.com/addaix/skill/commit/39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755">39286b1</a> (master) · skill 0.1.28 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-05 17:31 UTC from <a href="https://github.com/addaix/skill/commit/547d798147df1edfc346693ff5b787c1bb23d7e3">547d798</a> (master) · skill 0.1.29 · <a href="about-this-build.html">about this build</a></p>
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
@@ -317,7 +326,10 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 <li><a :data-current="activeSection === '#shell-completion'" class="reference internal" href="#shell-completion">Shell completion</a></li>
 </ul>
 </li>
-<li><a :data-current="activeSection === '#skills'" class="reference internal" href="#skills">Skills</a></li>
+<li><a :data-current="activeSection === '#skills'" class="reference internal" href="#skills">Skills</a><ul>
+<li><a :data-current="activeSection === '#where-should-a-package-s-skills-live'" class="reference internal" href="#where-should-a-package-s-skills-live">Where should a package’s skills live?</a></li>
+</ul>
+</li>
 <li><a :data-current="activeSection === '#plugin-system'" class="reference internal" href="#plugin-system">Plugin System</a></li>
 </ul>
 </div>
@@ -332,7 +344,7 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 </div>
 </footer>
 </div>
-<script src="_static/documentation_options.js?v=34399df3"></script>
+<script src="_static/documentation_options.js?v=904119ea"></script>
 <script src="_static/doctools.js?v=fd6eb6e6"></script>
 <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="_static/clipboard.min.js?v=a7894cd8"></script>

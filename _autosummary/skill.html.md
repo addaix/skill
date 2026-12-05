@@ -78,6 +78,7 @@ True
 | [`config`](skill.config.html.md#module-skill.config)                                     | Configuration management via platformdirs and TOML.                       |
 | [`create`](skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally.                                  |
 | [`install`](skill.install.html.md#skill.install)(key, \*[, agent_targets, scope, ...])    | Install a skill into one or more agent target directories.                |
+| [`placement`](skill.placement.html.md#module-skill.placement)                               | Detect a repository's skill placement method, and move it to another one. |
 | [`profiles`](skill.profiles.html.md#module-skill.profiles)                                 | Per-host validation profiles for SKILL.md, and a YAML-safety check.       |
 | [`registry`](skill.registry.html.md#module-skill.registry)                                 | Generic plugin registry with entry point discovery.                       |
 | [`search`](skill.search.html.md#skill.search)(query, \*[, max_results, local_only, ...]) | Search for skills across local index and remote backends.                 |

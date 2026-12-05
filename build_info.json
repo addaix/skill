@@ -1,36 +1,36 @@
 {
   "schema_version": 1,
-  "built_at": "2026-11-24T05:56:58Z",
+  "built_at": "2026-12-05T17:31:36Z",
   "package": {
     "name": "skill",
-    "version": "0.1.28",
+    "version": "0.1.29",
     "display_name": "skill",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755",
-    "short_commit": "39286b1",
+    "commit": "547d798147df1edfc346693ff5b787c1bb23d7e3",
+    "short_commit": "547d798",
     "branch": "master",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/skill",
-    "commit_url": "https://github.com/addaix/skill/commit/39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755",
+    "commit_url": "https://github.com/addaix/skill/commit/547d798147df1edfc346693ff5b787c1bb23d7e3",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/skill",
-    "sha": "39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755",
+    "sha": "547d798147df1edfc346693ff5b787c1bb23d7e3",
     "sha_in_history": true,
     "ref": "refs/heads/master",
     "ref_name": "master",
-    "run_id": "45336697502",
-    "run_url": "https://github.com/addaix/skill/actions/runs/45336697502",
+    "run_id": "47548192883",
+    "run_url": "https://github.com/addaix/skill/actions/runs/47548192883",
     "server_url": "https://github.com"
   },
   "tools": {
-    "epythet": "0.2.25",
+    "epythet": "0.2.26",
     "sphinx": "9.1.1",
     "docutils": "0.22.4",
     "python": "3.12.16"
@@ -55,19 +55,21 @@
     "docs_dir": "docsrc"
   },
   "site": {
-    "modules_documented": 22,
-    "objects_documented": 89
+    "modules_documented": 23,
+    "objects_documented": 103
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.28",
-    "relation": "same",
+    "latest": "0.1.30",
+    "relation": "behind",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout 39286b1736b8bc5ee6ec0ea59b0ce069ccf1f755\npip install \"epythet==0.2.25\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout 547d798147df1edfc346693ff5b787c1bb23d7e3\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": true,
-    "notes": []
+    "aligned": false,
+    "notes": [
+      "The documented version (0.1.29) is behind the latest release on PyPI (0.1.30): `pip install skill` gives newer code than these docs describe."
+    ]
   }
 }
