@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-05T18:14:37Z",
+  "built_at": "2026-12-07T07:00:06Z",
   "package": {
     "name": "skill",
-    "version": "0.1.30",
+    "version": "0.1.31",
     "display_name": "skill",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "77eb80e7a472c5439d9c35f220aee02091d9e396",
-    "short_commit": "77eb80e",
+    "commit": "a72358db075f73dbc0ad2d1a75fb2c683d77621a",
+    "short_commit": "a72358d",
     "branch": "master",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/skill",
-    "commit_url": "https://github.com/addaix/skill/commit/77eb80e7a472c5439d9c35f220aee02091d9e396",
+    "commit_url": "https://github.com/addaix/skill/commit/a72358db075f73dbc0ad2d1a75fb2c683d77621a",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/skill",
-    "sha": "77eb80e7a472c5439d9c35f220aee02091d9e396",
+    "sha": "a72358db075f73dbc0ad2d1a75fb2c683d77621a",
     "sha_in_history": true,
     "ref": "refs/heads/master",
     "ref_name": "master",
-    "run_id": "47552171809",
-    "run_url": "https://github.com/addaix/skill/actions/runs/47552171809",
+    "run_id": "47768068346",
+    "run_url": "https://github.com/addaix/skill/actions/runs/47768068346",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -56,20 +56,18 @@
   },
   "site": {
     "modules_documented": 23,
-    "objects_documented": 103
+    "objects_documented": 104
   },
   "pypi": {
     "checked": true,
     "latest": "0.1.31",
-    "relation": "behind",
+    "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout 77eb80e7a472c5439d9c35f220aee02091d9e396\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout a72358db075f73dbc0ad2d1a75fb2c683d77621a\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": false,
-    "notes": [
-      "The documented version (0.1.30) is behind the latest release on PyPI (0.1.31): `pip install skill` gives newer code than these docs describe."
-    ]
+    "aligned": true,
+    "notes": []
   }
 }

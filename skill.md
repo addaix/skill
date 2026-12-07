@@ -1,4 +1,4 @@
-> built 2026-12-05 18:14 UTC from 77eb80e (master) · skill 0.1.30. Details: build_info.json
+> built 2026-12-07 07:00 UTC from a72358d (master) · skill 0.1.31. Details: build_info.json
 
 # index.html.md
 
@@ -735,9 +735,10 @@ runtime dependencies can copy this file instead of depending on `skill`.
 
 ### Functions
 
-| [`claude_homes`](_autosummary/skill.bundled.html.md#skill.bundled.claude_homes)()                                | Every Claude Code home on this machine: `~/.claude` and `~/.claude-*`.   |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| [`install_bundled`](_autosummary/skill.bundled.html.md#skill.bundled.install_bundled)(source_dir, \*[, homes, ...]) | Install a package's bundled skills and agents into each Claude home.     |
+| [`claude_homes`](_autosummary/skill.bundled.html.md#skill.bundled.claude_homes)()                                | Every Claude Code home on this machine: `~/.claude` and `~/.claude-*`.                                                   |
+|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| [`install_bundled`](_autosummary/skill.bundled.html.md#skill.bundled.install_bundled)(source_dir, \*[, homes, ...]) | Install a package's bundled skills and agents into each Claude home.                                                     |
+| [`install_counts`](_autosummary/skill.bundled.html.md#skill.bundled.install_counts)(rows)                          | Totals of [`install_bundled()`](_autosummary/skill.bundled.html.md#skill.bundled.install_bundled) rows by action, always with all three keys. |
 
 ### skill.bundled.claude_homes()
 
@@ -755,19 +756,27 @@ True
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False)
+### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False, only=None)
 
 Install a package’s bundled skills and agents into each Claude home.
 
 `source_dir` holds `skills/<name>/` directories and/or `agents/<name>.md` files
-(a package’s `data` folder). `homes` defaults to [`claude_homes()`](_autosummary/skill.bundled.html.md#skill.bundled.claude_homes). Returns one
-row per (home, asset): `{"home", "name", "action"}` with `action` one of
+(a package’s `data` folder). `homes` defaults to [`claude_homes()`](_autosummary/skill.bundled.html.md#skill.bundled.claude_homes). `only`
+names the assets to install (default: all); an unknown name raises `ValueError`.
+Returns one row per (home, asset) with these keys:
 
-- `"ok"`: already installed (a link to the source, or an identical copy);
-- `"install"`: installed now (or would be, under `dry_run`); a `"method"` key
-  says `symlink` or `copy`;
-- `"conflict"`: something else is at that name; left alone unless `force`.
-  A dangling link at that name (its target gone) is not a conflict: it is replaced.
+- `home`, `name`: where and which asset;
+- `kind`: `"skill"` or `"agent"`;
+- `destination`: the path it is (or would be) installed to;
+- `action`: one of
+  - `"ok"`: already installed (a link to the source, or an identical copy);
+  - `"install"`: installed now (or would be, under `dry_run`);
+  - `"conflict"`: something else is at that name; left alone unless `force`.
+    A dangling link at that name (its target gone) is not a conflict: it is replaced.
+- `method`: `"symlink"` or `"copy"`; empty when nothing was placed (`ok`,
+  `conflict`, `dry_run`);
+- `reason`: a short phrase: `not present`, `already linked`, `replacing`
+  (something was there and is replaced), `identical copy` or `something else there`.
 
 `source_dir` may be relative: it is resolved first, so links point at the real
 source whatever the current directory is later.
@@ -779,6 +788,18 @@ source whatever the current directory is later.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+### skill.bundled.install_counts(rows)
+
+Totals of [`install_bundled()`](_autosummary/skill.bundled.html.md#skill.bundled.install_bundled) rows by action, always with all three keys.
+
+```pycon
+>>> install_counts([{"action": "ok"}, {"action": "install"}, {"action": "ok"}])
+{'install': 1, 'ok': 2, 'conflict': 0}
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`int`](https://docs.python.org/3/builtins/functions.html#int)]
 
 
 # _autosummary/skill.cli_format.html.md
@@ -2004,18 +2025,16 @@ setup(
 
 # About this build
 
-This documentation was built on **2026-12-05 18:14 UTC** from commit <a href="https://github.com/addaix/skill/commit/77eb80e7a472c5439d9c35f220aee02091d9e396"><code>77eb80e</code></a> on branch <code>master</code>, for **skill 0.1.30** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-07 07:00 UTC** from commit <a href="https://github.com/addaix/skill/commit/a72358db075f73dbc0ad2d1a75fb2c683d77621a"><code>a72358d</code></a> on branch <code>master</code>, for **skill 0.1.31** (from <code>pyproject.toml</code>).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.30) is behind the latest release on PyPI (0.1.31): `pip install skill` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                                                                                                                                     |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/skill/commit/77eb80e7a472c5439d9c35f220aee02091d9e396"><code>77eb80e7a472c5439d9c35f220aee02091d9e396</code></a> |
+| Commit              | <a href="https://github.com/addaix/skill/commit/a72358db075f73dbc0ad2d1a75fb2c683d77621a"><code>a72358db075f73dbc0ad2d1a75fb2c683d77621a</code></a> |
 | Branch              | <code>master</code>                                                                                                                                 |
 | Tags at this commit | none                                                                                                                                                |
 | Working tree        | clean                                                                                                                                               |
@@ -2026,9 +2045,9 @@ The documentation and the package may be misaligned:
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/skill</code>                                                                  |
-| Run          | <a href="https://github.com/addaix/skill/actions/runs/47552171809">47552171809</a>         |
+| Run          | <a href="https://github.com/addaix/skill/actions/runs/47768068346">47768068346</a>         |
 | Ref          | <code>refs/heads/master</code>                                                             |
-| Event commit | <code>77eb80e7a472c5439d9c35f220aee02091d9e396</code> (in the history of the built commit) |
+| Event commit | <code>a72358db075f73dbc0ad2d1a75fb2c683d77621a</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2053,13 +2072,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/skill/0.1.31/">0.1.31</a>, newer than the documented version (0.1.30).
+Latest release: <a href="https://pypi.org/project/skill/0.1.31/">0.1.31</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 77eb80e7a472c5439d9c35f220aee02091d9e396
+git checkout a72358db075f73dbc0ad2d1a75fb2c683d77621a
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

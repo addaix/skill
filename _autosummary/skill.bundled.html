@@ -160,6 +160,9 @@ runtime dependencies can copy this file instead of depending on <code class="doc
 <tr class="row-even"><td><p><a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_bundled</span></code></a>(source_dir, *[, homes, ...])</p></td>
 <td><p>Install a package's bundled skills and agents into each Claude home.</p></td>
 </tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#skill.bundled.install_counts" title="skill.bundled.install_counts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_counts</span></code></a>(rows)</p></td>
+<td><p>Totals of <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a> rows by action, always with all three keys.</p></td>
+</tr>
 </tbody>
 </table>
 <dl class="py function">
@@ -181,17 +184,28 @@ folder. <code class="docutils literal notranslate"><span class="pre">CLAUDE_CONF
 </dd></dl>
 <dl class="py function">
 <dt class="sig sig-object py" id="skill.bundled.install_bundled">
-<span class="sig-prename descclassname"><span class="pre">skill.bundled.</span></span><span class="sig-name descname"><span class="pre">install_bundled</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_dir</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">homes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/bundled.html#install_bundled"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.bundled.install_bundled" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.bundled.install_bundled'">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">skill.bundled.</span></span><span class="sig-name descname"><span class="pre">install_bundled</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_dir</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">homes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/bundled.html#install_bundled"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.bundled.install_bundled" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.bundled.install_bundled'">¶</a></dt>
 <dd><p>Install a package’s bundled skills and agents into each Claude home.</p>
 <p><code class="docutils literal notranslate"><span class="pre">source_dir</span></code> holds <code class="docutils literal notranslate"><span class="pre">skills/&lt;name&gt;/</span></code> directories and/or <code class="docutils literal notranslate"><span class="pre">agents/&lt;name&gt;.md</span></code> files
-(a package’s <code class="docutils literal notranslate"><span class="pre">data</span></code> folder). <code class="docutils literal notranslate"><span class="pre">homes</span></code> defaults to <a class="reference internal" href="#skill.bundled.claude_homes" title="skill.bundled.claude_homes"><code class="xref py py-func docutils literal notranslate"><span class="pre">claude_homes()</span></code></a>. Returns one
-row per (home, asset): <code class="docutils literal notranslate"><span class="pre">{"home",</span> <span class="pre">"name",</span> <span class="pre">"action"}</span></code> with <code class="docutils literal notranslate"><span class="pre">action</span></code> one of</p>
+(a package’s <code class="docutils literal notranslate"><span class="pre">data</span></code> folder). <code class="docutils literal notranslate"><span class="pre">homes</span></code> defaults to <a class="reference internal" href="#skill.bundled.claude_homes" title="skill.bundled.claude_homes"><code class="xref py py-func docutils literal notranslate"><span class="pre">claude_homes()</span></code></a>. <code class="docutils literal notranslate"><span class="pre">only</span></code>
+names the assets to install (default: all); an unknown name raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.
+Returns one row per (home, asset) with these keys:</p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">home</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code>: where and which asset;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">kind</span></code>: <code class="docutils literal notranslate"><span class="pre">"skill"</span></code> or <code class="docutils literal notranslate"><span class="pre">"agent"</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">destination</span></code>: the path it is (or would be) installed to;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">action</span></code>: one of</p>
+<ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">"ok"</span></code>: already installed (a link to the source, or an identical copy);</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">"install"</span></code>: installed now (or would be, under <code class="docutils literal notranslate"><span class="pre">dry_run</span></code>); a <code class="docutils literal notranslate"><span class="pre">"method"</span></code> key
-says <code class="docutils literal notranslate"><span class="pre">symlink</span></code> or <code class="docutils literal notranslate"><span class="pre">copy</span></code>;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">"install"</span></code>: installed now (or would be, under <code class="docutils literal notranslate"><span class="pre">dry_run</span></code>);</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">"conflict"</span></code>: something else is at that name; left alone unless <code class="docutils literal notranslate"><span class="pre">force</span></code>.
 A dangling link at that name (its target gone) is not a conflict: it is replaced.</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">method</span></code>: <code class="docutils literal notranslate"><span class="pre">"symlink"</span></code> or <code class="docutils literal notranslate"><span class="pre">"copy"</span></code>; empty when nothing was placed (<code class="docutils literal notranslate"><span class="pre">ok</span></code>,
+<code class="docutils literal notranslate"><span class="pre">conflict</span></code>, <code class="docutils literal notranslate"><span class="pre">dry_run</span></code>);</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">reason</span></code>: a short phrase: <code class="docutils literal notranslate"><span class="pre">not</span> <span class="pre">present</span></code>, <code class="docutils literal notranslate"><span class="pre">already</span> <span class="pre">linked</span></code>, <code class="docutils literal notranslate"><span class="pre">replacing</span></code>
+(something was there and is replaced), <code class="docutils literal notranslate"><span class="pre">identical</span> <span class="pre">copy</span></code> or <code class="docutils literal notranslate"><span class="pre">something</span> <span class="pre">else</span> <span class="pre">there</span></code>.</p></li>
 </ul>
 <p><code class="docutils literal notranslate"><span class="pre">source_dir</span></code> may be relative: it is resolved first, so links point at the real
 source whatever the current directory is later.</p>
@@ -205,12 +219,27 @@ source whatever the current directory is later.</p>
 </dd>
 </dl>
 </dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="skill.bundled.install_counts">
+<span class="sig-prename descclassname"><span class="pre">skill.bundled.</span></span><span class="sig-name descname"><span class="pre">install_counts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rows</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/bundled.html#install_counts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.bundled.install_counts" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.bundled.install_counts'">¶</a></dt>
+<dd><p>Totals of <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a> rows by action, always with all three keys.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="n">install_counts</span><span class="p">([{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"ok"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"install"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"ok"</span><span class="p">}])</span>
+</span><span id="line-2"><span class="go">{'install': 1, 'ok': 2, 'conflict': 0}</span>
+</span></code></pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" rel="nofollow noopener" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" rel="nofollow noopener" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">str</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>, <a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" rel="nofollow noopener" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">int</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
 </section>
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#skill.bundled.claude_homes'" class="reference internal" href="#skill.bundled.claude_homes"><code class="docutils literal notranslate"><span class="pre">claude_homes()</span></code></a></li>
 <li><a :data-current="activeSection === '#skill.bundled.install_bundled'" class="reference internal" href="#skill.bundled.install_bundled"><code class="docutils literal notranslate"><span class="pre">install_bundled()</span></code></a></li>
+<li><a :data-current="activeSection === '#skill.bundled.install_counts'" class="reference internal" href="#skill.bundled.install_counts"><code class="docutils literal notranslate"><span class="pre">install_counts()</span></code></a></li>
 </ul>
 </div>
 </aside>
@@ -224,7 +253,7 @@ source whatever the current directory is later.</p>
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=73657eb8"></script>
+<script src="../_static/documentation_options.js?v=d71dfaa1"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

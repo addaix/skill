@@ -25,9 +25,10 @@ runtime dependencies can copy this file instead of depending on `skill`.
 
 ### Functions
 
-| [`claude_homes`](#skill.bundled.claude_homes)()                                | Every Claude Code home on this machine: `~/.claude` and `~/.claude-*`.   |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------|
-| [`install_bundled`](#skill.bundled.install_bundled)(source_dir, \*[, homes, ...]) | Install a package's bundled skills and agents into each Claude home.     |
+| [`claude_homes`](#skill.bundled.claude_homes)()                                | Every Claude Code home on this machine: `~/.claude` and `~/.claude-*`.                                                   |
+|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| [`install_bundled`](#skill.bundled.install_bundled)(source_dir, \*[, homes, ...]) | Install a package's bundled skills and agents into each Claude home.                                                     |
+| [`install_counts`](#skill.bundled.install_counts)(rows)                          | Totals of [`install_bundled()`](#skill.bundled.install_bundled) rows by action, always with all three keys. |
 
 ### skill.bundled.claude_homes()
 
@@ -45,19 +46,27 @@ True
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False)
+### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False, only=None)
 
 Install a package’s bundled skills and agents into each Claude home.
 
 `source_dir` holds `skills/<name>/` directories and/or `agents/<name>.md` files
-(a package’s `data` folder). `homes` defaults to [`claude_homes()`](#skill.bundled.claude_homes). Returns one
-row per (home, asset): `{"home", "name", "action"}` with `action` one of
+(a package’s `data` folder). `homes` defaults to [`claude_homes()`](#skill.bundled.claude_homes). `only`
+names the assets to install (default: all); an unknown name raises `ValueError`.
+Returns one row per (home, asset) with these keys:
 
-- `"ok"`: already installed (a link to the source, or an identical copy);
-- `"install"`: installed now (or would be, under `dry_run`); a `"method"` key
-  says `symlink` or `copy`;
-- `"conflict"`: something else is at that name; left alone unless `force`.
-  A dangling link at that name (its target gone) is not a conflict: it is replaced.
+- `home`, `name`: where and which asset;
+- `kind`: `"skill"` or `"agent"`;
+- `destination`: the path it is (or would be) installed to;
+- `action`: one of
+  - `"ok"`: already installed (a link to the source, or an identical copy);
+  - `"install"`: installed now (or would be, under `dry_run`);
+  - `"conflict"`: something else is at that name; left alone unless `force`.
+    A dangling link at that name (its target gone) is not a conflict: it is replaced.
+- `method`: `"symlink"` or `"copy"`; empty when nothing was placed (`ok`,
+  `conflict`, `dry_run`);
+- `reason`: a short phrase: `not present`, `already linked`, `replacing`
+  (something was there and is replaced), `identical copy` or `something else there`.
 
 `source_dir` may be relative: it is resolved first, so links point at the real
 source whatever the current directory is later.
@@ -69,3 +78,15 @@ source whatever the current directory is later.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+### skill.bundled.install_counts(rows)
+
+Totals of [`install_bundled()`](#skill.bundled.install_bundled) rows by action, always with all three keys.
+
+```pycon
+>>> install_counts([{"action": "ok"}, {"action": "install"}, {"action": "ok"}])
+{'install': 1, 'ok': 2, 'conflict': 0}
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`int`](https://docs.python.org/3/builtins/functions.html#int)]
