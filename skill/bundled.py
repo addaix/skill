@@ -24,10 +24,10 @@ from __future__ import annotations
 
 import os
 import shutil
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-__all__ = ["claude_homes", "install_bundled"]
+__all__ = ["claude_homes", "install_bundled", "install_counts"]
 
 SKILLS_SUBDIR = "skills"
 AGENTS_SUBDIR = "agents"
@@ -64,6 +64,10 @@ def _assets(source_dir: Path) -> list[tuple[Path, str]]:
     ]
     found += [(p, f"{AGENTS_SUBDIR}/{p.name}") for p in sorted(agents.glob("*.md"))]
     return found
+
+
+def _asset_name(src: Path) -> str:
+    return src.stem if src.is_file() else src.name
 
 
 def _is_ours(dest: Path, src: Path) -> bool:
@@ -124,18 +128,29 @@ def install_bundled(
     homes: Iterable[str | Path] | None = None,
     force: bool = False,
     dry_run: bool = False,
+    only: Sequence[str] | None = None,
 ) -> list[dict]:
     """Install a package's bundled skills and agents into each Claude home.
 
     ``source_dir`` holds ``skills/<name>/`` directories and/or ``agents/<name>.md`` files
-    (a package's ``data`` folder). ``homes`` defaults to :func:`claude_homes`. Returns one
-    row per (home, asset): ``{"home", "name", "action"}`` with ``action`` one of
+    (a package's ``data`` folder). ``homes`` defaults to :func:`claude_homes`. ``only``
+    names the assets to install (default: all); an unknown name raises ``ValueError``.
+    Returns one row per (home, asset) with these keys:
 
-    - ``"ok"``: already installed (a link to the source, or an identical copy);
-    - ``"install"``: installed now (or would be, under ``dry_run``); a ``"method"`` key
-      says ``symlink`` or ``copy``;
-    - ``"conflict"``: something else is at that name; left alone unless ``force``.
-      A dangling link at that name (its target gone) is not a conflict: it is replaced.
+    - ``home``, ``name``: where and which asset;
+    - ``kind``: ``"skill"`` or ``"agent"``;
+    - ``destination``: the path it is (or would be) installed to;
+    - ``action``: one of
+
+      - ``"ok"``: already installed (a link to the source, or an identical copy);
+      - ``"install"``: installed now (or would be, under ``dry_run``);
+      - ``"conflict"``: something else is at that name; left alone unless ``force``.
+        A dangling link at that name (its target gone) is not a conflict: it is replaced.
+
+    - ``method``: ``"symlink"`` or ``"copy"``; empty when nothing was placed (``ok``,
+      ``conflict``, ``dry_run``);
+    - ``reason``: a short phrase: ``not present``, ``already linked``, ``replacing``
+      (something was there and is replaced), ``identical copy`` or ``something else there``.
 
     ``source_dir`` may be relative: it is resolved first, so links point at the real
     source whatever the current directory is later.
@@ -147,20 +162,40 @@ def install_bundled(
     homes = [
         Path(h).expanduser() for h in (homes if homes is not None else claude_homes())
     ]
+    assets = [(src, rel, _asset_name(src)) for src, rel in _assets(source_dir)]
+    if only is not None:
+        wanted = [only] if isinstance(only, str) else list(only)
+        known = {name for _, _, name in assets}
+        unknown = [n for n in wanted if n not in known]
+        if unknown:
+            raise ValueError(
+                f"no bundled asset named {', '.join(map(repr, unknown))}; "
+                f"available: {sorted(known)}"
+            )
+        assets = [a for a in assets if a[2] in set(wanted)]
     rows: list[dict] = []
     for home in homes:
-        for src, rel in _assets(source_dir):
+        for src, rel, name in assets:
             dest = home / rel
             exists = dest.exists() or dest.is_symlink()
             if _is_ours(dest, src):
                 action = "ok"
+                reason = "already linked" if dest.is_symlink() else "identical copy"
             else:
                 replaceable = force or _is_dangling(dest)
-                action = "conflict" if exists and not replaceable else "install"
+                if exists and not replaceable:
+                    action, reason = "conflict", "something else there"
+                else:
+                    action = "install"
+                    reason = "replacing" if exists else "not present"
             row = {
                 "home": str(home),
-                "name": src.stem if src.is_file() else src.name,
+                "name": name,
+                "kind": "skill" if src.is_dir() else "agent",
                 "action": action,
+                "destination": str(dest),
+                "method": "",
+                "reason": reason,
             }
             if action == "install" and not dry_run:
                 if exists:
@@ -168,3 +203,15 @@ def install_bundled(
                 row["method"] = _place(src, dest)
             rows.append(row)
     return rows
+
+
+def install_counts(rows: Iterable[dict]) -> dict[str, int]:
+    """Totals of :func:`install_bundled` rows by action, always with all three keys.
+
+    >>> install_counts([{"action": "ok"}, {"action": "install"}, {"action": "ok"}])
+    {'install': 1, 'ok': 2, 'conflict': 0}
+    """
+    counts = {"install": 0, "ok": 0, "conflict": 0}
+    for row in rows:
+        counts[row["action"]] = counts.get(row["action"], 0) + 1
+    return counts
