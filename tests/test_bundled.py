@@ -126,3 +126,18 @@ def test_only_filters_and_rejects_unknown(data, tmp_path):
     with pytest.raises(ValueError, match="no bundled asset named 'nope'"):
         install_bundled(data, homes=[home], only=["alpha", "nope"])
     assert install_bundled(data, homes=[home], only=[]) == []
+
+
+def test_only_accepts_a_bare_string_and_an_iterator(data, tmp_path):
+    rows = install_bundled(data, homes=[tmp_path / "h1"], only="alpha")
+    assert [r["name"] for r in rows] == ["alpha"]
+    rows = install_bundled(data, homes=[tmp_path / "h2"], only=iter(["scout"]))
+    assert [r["name"] for r in rows] == ["scout"]
+
+
+def test_identical_copy_reason(data, tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    monkeypatch.setattr(os, "symlink", lambda *a, **k: (_ for _ in ()).throw(OSError("no")))
+    install_bundled(data, homes=[home])
+    rows = install_bundled(data, homes=[home])
+    assert {r["reason"] for r in rows} == {"identical copy"}

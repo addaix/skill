@@ -150,7 +150,7 @@ def install_bundled(
     - ``method``: ``"symlink"`` or ``"copy"``; empty when nothing was placed (``ok``,
       ``conflict``, ``dry_run``);
     - ``reason``: a short phrase: ``not present``, ``already linked``, ``replacing``
-      (something was there and is replaced) or ``something else there``.
+      (something was there and is replaced), ``identical copy`` or ``something else there``.
 
     ``source_dir`` may be relative: it is resolved first, so links point at the real
     source whatever the current directory is later.
@@ -164,21 +164,23 @@ def install_bundled(
     ]
     assets = [(src, rel, _asset_name(src)) for src, rel in _assets(source_dir)]
     if only is not None:
+        wanted = [only] if isinstance(only, str) else list(only)
         known = {name for _, _, name in assets}
-        unknown = [n for n in only if n not in known]
+        unknown = [n for n in wanted if n not in known]
         if unknown:
             raise ValueError(
                 f"no bundled asset named {', '.join(map(repr, unknown))}; "
                 f"available: {sorted(known)}"
             )
-        assets = [a for a in assets if a[2] in set(only)]
+        assets = [a for a in assets if a[2] in set(wanted)]
     rows: list[dict] = []
     for home in homes:
         for src, rel, name in assets:
             dest = home / rel
             exists = dest.exists() or dest.is_symlink()
             if _is_ours(dest, src):
-                action, reason = "ok", "already linked"
+                action = "ok"
+                reason = "already linked" if dest.is_symlink() else "identical copy"
             else:
                 replaceable = force or _is_dangling(dest)
                 if exists and not replaceable:
@@ -211,5 +213,5 @@ def install_counts(rows: Iterable[dict]) -> dict[str, int]:
     """
     counts = {"install": 0, "ok": 0, "conflict": 0}
     for row in rows:
-        counts[row["action"]] += 1
+        counts[row["action"]] = counts.get(row["action"], 0) + 1
     return counts
