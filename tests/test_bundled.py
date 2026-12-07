@@ -91,3 +91,38 @@ def test_a_dangling_link_is_reported_as_install_under_dry_run(data, tmp_path):
     rows = install_bundled(data, homes=[home], dry_run=True)
     assert actions(rows)["alpha"] == "install"
     assert (home / "skills/alpha").is_symlink()  # untouched
+
+
+def test_rows_carry_kind_destination_method_reason(data, tmp_path):
+    from skill import install_counts
+
+    home = tmp_path / "home"
+    rows = {r["name"]: r for r in install_bundled(data, homes=[home])}
+    assert rows["alpha"]["kind"] == "skill" and rows["scout"]["kind"] == "agent"
+    assert rows["alpha"]["destination"] == str(home / "skills/alpha")
+    assert rows["scout"]["destination"] == str(home / "agents/scout.md")
+    assert rows["alpha"]["method"] == "symlink" and rows["alpha"]["reason"] == "not present"
+    again = install_bundled(data, homes=[home])
+    assert {r["method"] for r in again} == {""} and {r["reason"] for r in again} == {"already linked"}
+    assert install_counts(again) == {"install": 0, "ok": 2, "conflict": 0}
+
+
+def test_reasons_for_conflict_replace_and_dry_run(data, tmp_path):
+    home = tmp_path / "home"
+    (home / "skills/alpha").mkdir(parents=True)
+    rows = {r["name"]: r for r in install_bundled(data, homes=[home])}
+    assert rows["alpha"]["reason"] == "something else there" and rows["alpha"]["method"] == ""
+    forced = {r["name"]: r for r in install_bundled(data, homes=[home], force=True)}
+    assert forced["alpha"]["reason"] == "replacing"
+    dry = install_bundled(data, homes=[tmp_path / "h2"], dry_run=True)
+    assert {r["method"] for r in dry} == {""}
+
+
+def test_only_filters_and_rejects_unknown(data, tmp_path):
+    home = tmp_path / "home"
+    rows = install_bundled(data, homes=[home], only=["alpha"])
+    assert [r["name"] for r in rows] == ["alpha"]
+    assert not (home / "agents/scout.md").exists()
+    with pytest.raises(ValueError, match="no bundled asset named 'nope'"):
+        install_bundled(data, homes=[home], only=["alpha", "nope"])
+    assert install_bundled(data, homes=[home], only=[]) == []
