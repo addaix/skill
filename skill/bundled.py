@@ -108,18 +108,32 @@ def _remove(dest: Path) -> None:
         shutil.rmtree(dest)
 
 
-def _place(src: Path, dest: Path) -> str:
-    """Link ``src`` at ``dest``; copy where symlinks are unavailable. Returns the method."""
+def _place(src: Path, dest: Path, *, link: bool = True) -> str:
+    """Link ``src`` at ``dest`` (a copy where symlinks are unavailable, or when ``link``
+    is false). Returns the method."""
     dest.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.symlink(src, dest, target_is_directory=src.is_dir())
-        return "symlink"
-    except (OSError, NotImplementedError):
-        if src.is_dir():
-            shutil.copytree(src, dest)
-        else:
-            shutil.copy2(src, dest)
-        return "copy"
+    if link:
+        try:
+            os.symlink(src, dest, target_is_directory=src.is_dir())
+            return "symlink"
+        except (OSError, NotImplementedError):
+            pass
+    if src.is_dir():
+        shutil.copytree(src, dest)
+    else:
+        shutil.copy2(src, dest)
+    return "copy"
+
+
+def _found(dest: Path, *, ours: bool) -> str:
+    """What is at ``dest`` before anything is placed: ``""`` (nothing), ``"link"`` (a
+    symlink, to the source or elsewhere, dangling included), ``"copy"`` (a faithful copy
+    of the source) or ``"other"`` (a different file or folder) (addaix/skill#51)."""
+    if dest.is_symlink():
+        return "link"
+    if not dest.exists():
+        return ""
+    return "copy" if ours else "other"
 
 
 def install_bundled(
@@ -129,17 +143,24 @@ def install_bundled(
     force: bool = False,
     dry_run: bool = False,
     only: Sequence[str] | None = None,
+    copy: bool = False,
 ) -> list[dict]:
     """Install a package's bundled skills and agents into each Claude home.
 
     ``source_dir`` holds ``skills/<name>/`` directories and/or ``agents/<name>.md`` files
     (a package's ``data`` folder). ``homes`` defaults to :func:`claude_homes`. ``only``
     names the assets to install (default: all); an unknown name raises ``ValueError``.
+    ``copy`` places copies instead of links (a link is the default, so upgrading the
+    package upgrades the skill; a copy is also what happens where symlinks fail).
     Returns one row per (home, asset) with these keys:
 
     - ``home``, ``name``: where and which asset;
     - ``kind``: ``"skill"`` or ``"agent"``;
+    - ``source``: the path the asset is installed from;
     - ``destination``: the path it is (or would be) installed to;
+    - ``found``: what was at ``destination`` before: ``""`` (nothing), ``"link"`` (a
+      symlink, to the source or elsewhere), ``"copy"`` (a faithful copy of the source)
+      or ``"other"`` (different content), so a caller can say *which* conflict it is;
     - ``action``: one of
 
       - ``"ok"``: already installed (a link to the source, or an identical copy);
@@ -178,7 +199,9 @@ def install_bundled(
         for src, rel, name in assets:
             dest = home / rel
             exists = dest.exists() or dest.is_symlink()
-            if _is_ours(dest, src):
+            ours = _is_ours(dest, src)
+            found = _found(dest, ours=ours)
+            if ours:
                 action = "ok"
                 reason = "already linked" if dest.is_symlink() else "identical copy"
             else:
@@ -193,14 +216,16 @@ def install_bundled(
                 "name": name,
                 "kind": "skill" if src.is_dir() else "agent",
                 "action": action,
+                "source": str(src),
                 "destination": str(dest),
+                "found": found,
                 "method": "",
                 "reason": reason,
             }
             if action == "install" and not dry_run:
                 if exists:
                     _remove(dest)
-                row["method"] = _place(src, dest)
+                row["method"] = _place(src, dest, link=not copy)
             rows.append(row)
     return rows
 

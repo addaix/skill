@@ -141,3 +141,42 @@ def test_identical_copy_reason(data, tmp_path, monkeypatch):
     install_bundled(data, homes=[home])
     rows = install_bundled(data, homes=[home])
     assert {r["reason"] for r in rows} == {"identical copy"}
+
+
+# --- addaix/skill#51: copy=, found, source ------------------------------------------
+
+
+def test_copy_places_copies_and_a_second_run_is_ok(data, tmp_path):
+    home = tmp_path / "home"
+    rows = install_bundled(data, homes=[home], copy=True)
+    assert {r["method"] for r in rows} == {"copy"}
+    assert not (home / "skills/alpha").is_symlink()
+    assert (home / "agents/scout.md").read_text() == "scout"
+    again = install_bundled(data, homes=[home], copy=True)
+    assert {(r["action"], r["reason"], r["found"]) for r in again} == {
+        ("ok", "identical copy", "copy")
+    }
+
+
+def test_found_tells_a_link_elsewhere_from_different_content(data, tmp_path):
+    home = tmp_path / "home"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (home / "skills").mkdir(parents=True)
+    os.symlink(elsewhere, home / "skills/alpha", target_is_directory=True)
+    (home / "agents").mkdir(parents=True)
+    (home / "agents/scout.md").write_text("someone else's scout")
+    rows = {r["name"]: r for r in install_bundled(data, homes=[home])}
+    assert (rows["alpha"]["action"], rows["alpha"]["found"]) == ("conflict", "link")
+    assert (rows["scout"]["action"], rows["scout"]["found"]) == ("conflict", "other")
+    fresh = install_bundled(data, homes=[tmp_path / "fresh"], dry_run=True)
+    assert {r["found"] for r in fresh} == {""}
+    linked = install_bundled(data, homes=[tmp_path / "fresh2"])
+    assert {r["found"] for r in install_bundled(data, homes=[tmp_path / "fresh2"])} == {"link"}
+    assert {r["found"] for r in linked} == {""}
+
+
+def test_rows_carry_the_source_path(data, tmp_path):
+    rows = {r["name"]: r for r in install_bundled(data, homes=[tmp_path / "h"], dry_run=True)}
+    assert rows["alpha"]["source"] == str((data / "skills/alpha").resolve())
+    assert rows["scout"]["source"] == str((data / "agents/scout.md").resolve())
