@@ -46,18 +46,24 @@ True
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False, only=None)
+### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False, only=None, copy=False)
 
 Install a package’s bundled skills and agents into each Claude home.
 
 `source_dir` holds `skills/<name>/` directories and/or `agents/<name>.md` files
 (a package’s `data` folder). `homes` defaults to [`claude_homes()`](#skill.bundled.claude_homes). `only`
 names the assets to install (default: all); an unknown name raises `ValueError`.
+`copy` places copies instead of links (a link is the default, so upgrading the
+package upgrades the skill; a copy is also what happens where symlinks fail).
 Returns one row per (home, asset) with these keys:
 
 - `home`, `name`: where and which asset;
 - `kind`: `"skill"` or `"agent"`;
+- `source`: the path the asset is installed from;
 - `destination`: the path it is (or would be) installed to;
+- `found`: what was at `destination` before: `""` (nothing), `"link"` (a
+  symlink, to the source or elsewhere), `"copy"` (a faithful copy of the source)
+  or `"other"` (different content), so a caller can say *which* conflict it is;
 - `action`: one of
   - `"ok"`: already installed (a link to the source, or an identical copy);
   - `"install"`: installed now (or would be, under `dry_run`);

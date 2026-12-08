@@ -2,7 +2,7 @@
 
 # About this build
 
-This documentation was built on **2026-12-07 07:00 UTC** from commit <a href="https://github.com/addaix/skill/commit/a72358db075f73dbc0ad2d1a75fb2c683d77621a"><code>a72358d</code></a> on branch <code>master</code>, for **skill 0.1.31** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-08 11:28 UTC** from commit <a href="https://github.com/addaix/skill/commit/31435cd9c2effcee85a69467650e679f2fd5c742"><code>31435cd</code></a> on branch <code>master</code>, for **skill 0.1.32** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -11,7 +11,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                     |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/skill/commit/a72358db075f73dbc0ad2d1a75fb2c683d77621a"><code>a72358db075f73dbc0ad2d1a75fb2c683d77621a</code></a> |
+| Commit              | <a href="https://github.com/addaix/skill/commit/31435cd9c2effcee85a69467650e679f2fd5c742"><code>31435cd9c2effcee85a69467650e679f2fd5c742</code></a> |
 | Branch              | <code>master</code>                                                                                                                                 |
 | Tags at this commit | none                                                                                                                                                |
 | Working tree        | clean                                                                                                                                               |
@@ -22,9 +22,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/skill</code>                                                                  |
-| Run          | <a href="https://github.com/addaix/skill/actions/runs/47768068346">47768068346</a>         |
+| Run          | <a href="https://github.com/addaix/skill/actions/runs/48049820080">48049820080</a>         |
 | Ref          | <code>refs/heads/master</code>                                                             |
-| Event commit | <code>a72358db075f73dbc0ad2d1a75fb2c683d77621a</code> (in the history of the built commit) |
+| Event commit | <code>31435cd9c2effcee85a69467650e679f2fd5c742</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/skill/0.1.31/">0.1.31</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/skill/0.1.32/">0.1.32</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout a72358db075f73dbc0ad2d1a75fb2c683d77621a
+git checkout 31435cd9c2effcee85a69467650e679f2fd5c742
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

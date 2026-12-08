@@ -1,4 +1,4 @@
-> built 2026-12-07 07:00 UTC from a72358d (master) · skill 0.1.31. Details: build_info.json
+> built 2026-12-08 11:28 UTC from 31435cd (master) · skill 0.1.32. Details: build_info.json
 
 # index.html.md
 
@@ -756,18 +756,24 @@ True
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False, only=None)
+### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False, only=None, copy=False)
 
 Install a package’s bundled skills and agents into each Claude home.
 
 `source_dir` holds `skills/<name>/` directories and/or `agents/<name>.md` files
 (a package’s `data` folder). `homes` defaults to [`claude_homes()`](_autosummary/skill.bundled.html.md#skill.bundled.claude_homes). `only`
 names the assets to install (default: all); an unknown name raises `ValueError`.
+`copy` places copies instead of links (a link is the default, so upgrading the
+package upgrades the skill; a copy is also what happens where symlinks fail).
 Returns one row per (home, asset) with these keys:
 
 - `home`, `name`: where and which asset;
 - `kind`: `"skill"` or `"agent"`;
+- `source`: the path the asset is installed from;
 - `destination`: the path it is (or would be) installed to;
+- `found`: what was at `destination` before: `""` (nothing), `"link"` (a
+  symlink, to the source or elsewhere), `"copy"` (a faithful copy of the source)
+  or `"other"` (different content), so a caller can say *which* conflict it is;
 - `action`: one of
   - `"ok"`: already installed (a link to the source, or an identical copy);
   - `"install"`: installed now (or would be, under `dry_run`);
@@ -2025,7 +2031,7 @@ setup(
 
 # About this build
 
-This documentation was built on **2026-12-07 07:00 UTC** from commit <a href="https://github.com/addaix/skill/commit/a72358db075f73dbc0ad2d1a75fb2c683d77621a"><code>a72358d</code></a> on branch <code>master</code>, for **skill 0.1.31** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-08 11:28 UTC** from commit <a href="https://github.com/addaix/skill/commit/31435cd9c2effcee85a69467650e679f2fd5c742"><code>31435cd</code></a> on branch <code>master</code>, for **skill 0.1.32** (from <code>pyproject.toml</code>).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2034,7 +2040,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                                                                                                                                     |
 |---------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
-| Commit              | <a href="https://github.com/addaix/skill/commit/a72358db075f73dbc0ad2d1a75fb2c683d77621a"><code>a72358db075f73dbc0ad2d1a75fb2c683d77621a</code></a> |
+| Commit              | <a href="https://github.com/addaix/skill/commit/31435cd9c2effcee85a69467650e679f2fd5c742"><code>31435cd9c2effcee85a69467650e679f2fd5c742</code></a> |
 | Branch              | <code>master</code>                                                                                                                                 |
 | Tags at this commit | none                                                                                                                                                |
 | Working tree        | clean                                                                                                                                               |
@@ -2045,9 +2051,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                                            |
 |--------------|--------------------------------------------------------------------------------------------|
 | Repository   | <code>addaix/skill</code>                                                                  |
-| Run          | <a href="https://github.com/addaix/skill/actions/runs/47768068346">47768068346</a>         |
+| Run          | <a href="https://github.com/addaix/skill/actions/runs/48049820080">48049820080</a>         |
 | Ref          | <code>refs/heads/master</code>                                                             |
-| Event commit | <code>a72358db075f73dbc0ad2d1a75fb2c683d77621a</code> (in the history of the built commit) |
+| Event commit | <code>31435cd9c2effcee85a69467650e679f2fd5c742</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -2072,13 +2078,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/skill/0.1.31/">0.1.31</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/skill/0.1.32/">0.1.32</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout a72358db075f73dbc0ad2d1a75fb2c683d77621a
+git checkout 31435cd9c2effcee85a69467650e679f2fd5c742
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
