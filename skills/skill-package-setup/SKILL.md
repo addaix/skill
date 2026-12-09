@@ -103,7 +103,7 @@ its maintainer asks: `package-data-skills` is a supported method.
 2. Scaffold `…/<pkg>-quickstart/SKILL.md` with spec-valid frontmatter
    (`name` == folder name, lowercase `[a-z0-9-]`; `description` ≤ 1024 chars,
    packed with trigger keywords). Use **skill-build**/**skill-creator** for content.
-3. Add relative per-skill symlinks in `.claude/skills/` (or `skill link-skills .`).
+3. Add relative per-skill symlinks in `.claude/skills/` (`ln -s ../../skills/<name> .claude/skills/<name>`). Not `skill link-skills .`: it installs into a Claude home with absolute links, and an absolute link committed to a repo carries a local path.
 4. Classify audience (consumer vs developer) — reuse **skill-enable**'s signal
    lists. Prefix maintainer skills `<pkg>-dev-…`; put `metadata.audience` in
    frontmatter.
