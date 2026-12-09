@@ -55,6 +55,8 @@ per-skill symlinks in `.claude/skills/`.** Pick a named placement method
 | **`package-data-skills`** — only when the maintainer wants skills inside the wheel | `{pkg}/data/skills/<name>/` — ships via pip AND `gh skill`-discoverable | yes |
 | **`wheel-included-skills`** — repo layout, plus a build-time copy into the wheel | `skills/<name>/` at the root; hatch `force-include` copies it to `{pkg}/_skills` | yes |
 
+**Templates a package renders into OTHER projects are not skills of the package.** The owner's fleet tooling (`priv pkg add-package`, `skill link-skills`) links every folder under `{pkg}/data/skills/` into each Claude home at user level. A package that ships per-project skill templates (skills it writes into a project it sets up, not skills its users install) keeps them outside any `skills/` folder, e.g. `{pkg}/data/project_skills/`, and has a test that keeps them out of `data/skills/`. Otherwise they leak into every session and leave dangling links when moved.
+
 **Choosing.** The pros and cons for maintainers, users and agents are in
 `misc/docs/skill-placement-guide.md` (the one place they are kept). Ask, in order;
 the first that settles it decides:
