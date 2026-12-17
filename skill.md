@@ -1,4 +1,4 @@
-> built 2026-12-17 14:03 UTC from c0d8411 (master) · skill 0.1.35. Details: build_info.json
+> built 2026-12-17 14:20 UTC from 8928984 (master) · skill 0.1.36. Details: build_info.json
 
 # index.html.md
 
@@ -2113,18 +2113,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-17 14:03 UTC** from commit c0d8411 on branch master, for **skill 0.1.35** (from pyproject.toml).
+This documentation was built on **2026-12-17 14:20 UTC** from commit 8928984 on branch master, for **skill 0.1.36** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.35) is behind the latest release on PyPI (0.1.36): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.36) is behind the latest release on PyPI (0.1.37): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | c0d8411d75f32157597d494788af9a8c7895ad30 |
+| Commit              | 8928984fc64aeacc65cbbd6d445abe2fec314879 |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2135,9 +2135,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 50070336274                                                                   |
+| Run          | 50073902342                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | c0d8411d75f32157597d494788af9a8c7895ad30 (in the history of the built commit) |
+| Event commit | 8928984fc64aeacc65cbbd6d445abe2fec314879 (in the history of the built commit) |
 
 ## Tools
 
@@ -2162,13 +2162,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.36, newer than the documented version (0.1.35).
+Latest release: 0.1.37, newer than the documented version (0.1.36).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout c0d8411d75f32157597d494788af9a8c7895ad30
+git checkout 8928984fc64aeacc65cbbd6d445abe2fec314879
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
