@@ -172,6 +172,15 @@ applies the criterion to a repo.
 - **Pip-shipped packages additionally** deliver skills inside the wheel
   (`{pkg}/data/skills/`); document the offline link step too.
 - Always `gh skill preview` third-party skills before installing (not verified by GitHub).
+- **claude.ai and the desktop app** take a skill as a zip whose top level is the skill
+  folder (`my-skill/SKILL.md`, folder name = `name`). As of Dec 2026 a person installs it
+  through **Plugins** in the sidebar (or Customize → Plugins, or claude.ai/plugins) →
+  **Add** → **Upload plugin**; it then shows under "Your plugins". Code execution must be
+  on (Settings). The older path "Settings → Capabilities → Skills → upload" no longer
+  exists and sent a user looking for a button that isn't there. **This UI moves: before
+  writing install steps for a person, check Anthropic's current article
+  ([Use skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude))
+  rather than writing them from memory.**
 
 ## Related skills
 
