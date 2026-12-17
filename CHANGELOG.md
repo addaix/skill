@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.36] - 2026-12-17
+
+- skill-package-setup: current claude.ai install path for a skill zip (Plugins > Add > Upload plugin); check the help article before writing steps
+
 ## [0.1.9] - 2026-06-13
 
 ### Added
