@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.37] - 2026-12-17
+
+- skill-package-setup: how a person calls an uploaded skill in a claude.ai chat (/ menu, not +)
+
 ## [0.1.36] - 2026-12-17
 
 - skill-package-setup: current claude.ai install path for a skill zip (Plugins > Add > Upload plugin); check the help article before writing steps
