@@ -175,8 +175,10 @@ applies the criterion to a repo.
 - **claude.ai and the desktop app** take a skill as a zip whose top level is the skill
   folder (`my-skill/SKILL.md`, folder name = `name`). As of Dec 2026 a person installs it
   through **Plugins** in the sidebar (or Customize → Plugins, or claude.ai/plugins) →
-  **Add** → **Upload plugin**; it then shows under "Your plugins". Code execution must be
-  on (Settings). The older path "Settings → Capabilities → Skills → upload" no longer
+  **Add** → **Upload plugin**; it then shows under "Your plugins" (check its toggle). Code
+  execution must be on (Settings → Capabilities → "Create and edit files"). In a chat the
+  skill is called by typing **/** and picking it, or loads by itself when the request
+  matches its description; it is **not** in the chat's **+** menu. The older path "Settings → Capabilities → Skills → upload" no longer
   exists and sent a user looking for a button that isn't there. **This UI moves: before
   writing install steps for a person, check Anthropic's current article
   ([Use skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude))
