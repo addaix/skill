@@ -7,7 +7,7 @@ SkillsDirectory backend for skill discovery and fetching.
 | [`SkillsDirectorySource`](#skill.backends.skillsdirectory.SkillsDirectorySource)(\*[, token, http_get])   | SkillSource backed by skillsdirectory.com.   |
 |-------------------------------------------------------------------------------------------------|----------------------------------------------|
 
-### *class* skill.backends.skillsdirectory.SkillsDirectorySource(, token=None, http_get=None)
+### *class* skill.backends.skillsdirectory.SkillsDirectorySource(`*`, token=None, http_get=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -22,7 +22,7 @@ Free tier: 100 requests/day.
 'skillsdirectory'
 ```
 
-#### search(query, , max_results=10)
+#### search(query, `*`, max_results=10)
 
 Search SkillsDirectory for skills matching *query*.
 

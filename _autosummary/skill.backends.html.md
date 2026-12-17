@@ -32,7 +32,7 @@ True
 'greet'
 ```
 
-#### search(query, , max_results=10)
+#### search(query, `*`, max_results=10)
 
 Keyword search over skill names and descriptions.
 

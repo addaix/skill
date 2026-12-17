@@ -11,7 +11,7 @@ it gracefully degrades when providers are not installed.
 |---------------------------------------------------------------------------------------------------|-----------------------------------------------------------------|
 | [`is_ai_available`](#skill.ai.is_ai_available)()                                | Check if an AI provider is available.                           |
 
-### skill.ai.chat(prompt, , system=None, model=None, temperature=0.0)
+### skill.ai.chat(prompt, `*`, system=None, model=None, temperature=0.0)
 
 Send a chat completion request to the configured AI provider.
 

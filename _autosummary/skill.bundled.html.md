@@ -46,7 +46,7 @@ True
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### skill.bundled.install_bundled(source_dir, , homes=None, force=False, dry_run=False, only=None, copy=False)
+### skill.bundled.install_bundled(source_dir, `*`, homes=None, force=False, dry_run=False, only=None, copy=False)
 
 Install a package’s bundled skills and agents into each Claude home.
 

@@ -7,7 +7,7 @@ Smithery backend for skill discovery and fetching.
 | [`SmitherySkillSource`](#skill.backends.smithery.SmitherySkillSource)(\*[, token, http_get])   | SkillSource backed by the Smithery API.   |
 |-----------------------------------------------------------------------------------------------|-------------------------------------------|
 
-### *class* skill.backends.smithery.SmitherySkillSource(, token=None, http_get=None)
+### *class* skill.backends.smithery.SmitherySkillSource(`*`, token=None, http_get=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -22,7 +22,7 @@ is required for read operations.
 'smithery'
 ```
 
-#### search(query, , max_results=10)
+#### search(query, `*`, max_results=10)
 
 Search Smithery for skills matching *query*.
 

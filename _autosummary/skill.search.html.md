@@ -1,6 +1,6 @@
 # skill.search
 
-### skill.search(query, , max_results=10, local_only=False, backends=None)
+### skill.search(query, `*`, max_results=10, local_only=False, backends=None)
 
 Search for skills across local index and remote backends.
 

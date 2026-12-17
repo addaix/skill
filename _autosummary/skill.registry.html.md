@@ -7,7 +7,7 @@ Generic plugin registry with entry point discovery.
 | [`Registry`](#skill.registry.Registry)(name, \*[, entry_point_group])   | A name-keyed registry of typed objects with lazy entry point discovery.   |
 |--------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
 
-### *class* skill.registry.Registry(name, , entry_point_group=None)
+### *class* skill.registry.Registry`T`(name, `*`, entry_point_group=None)
 
 Bases: [`MutableMapping`](https://docs.python.org/3/library/collections.abc.html#collections.abc.MutableMapping), [`Generic`](https://docs.python.org/3/library/typing.html#typing.Generic)[`T`]
 

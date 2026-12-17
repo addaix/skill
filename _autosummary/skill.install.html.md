@@ -1,6 +1,6 @@
 # skill.install
 
-### skill.install(key, , agent_targets=None, scope='project', copy=False, force=False, project_dir=None, store=None)
+### skill.install(key, `*`, agent_targets=None, scope='project', copy=False, force=False, project_dir=None, store=None)
 
 Install a skill into one or more agent target directories.
 

@@ -39,7 +39,7 @@ Return SkillInfo for all locally stored skills.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`SkillInfo`](skill.base.html.md#skill.base.SkillInfo)]
 
-#### set_source_meta(key, , url=None, source=None)
+#### set_source_meta(key, `*`, url=None, source=None)
 
 Store source metadata (URL, origin) alongside a skill.
 

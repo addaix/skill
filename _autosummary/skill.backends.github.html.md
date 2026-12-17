@@ -7,7 +7,7 @@ GitHub backend for skill discovery and fetching.
 | [`GitHubSkillSource`](#skill.backends.github.GitHubSkillSource)(\*[, token, http_get])   | SkillSource backed by the GitHub API.   |
 |---------------------------------------------------------------------------------------------|-----------------------------------------|
 
-### *class* skill.backends.github.GitHubSkillSource(, token=None, http_get=None)
+### *class* skill.backends.github.GitHubSkillSource(`*`, token=None, http_get=None)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -31,7 +31,7 @@ List all skills in a GitHub repo using the Trees API.
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`SkillInfo`](skill.base.html.md#skill.base.SkillInfo)]
 
-#### search(query, , max_results=10)
+#### search(query, `*`, max_results=10)
 
 Search GitHub for SKILL.md files matching query.
 

@@ -55,7 +55,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 What [`check_wheel_skills()`](#skill.wheel.check_wheel_skills) found. `ok` when there are no `problems`;
 `warnings` (such as a developer skill shipped to users) do not fail it.
 
-### skill.wheel.check_wheel_skills(wheel, repo_root='.', , package=None, source='skills', target_dir='_skills')
+### skill.wheel.check_wheel_skills(wheel, repo_root='.', `*`, package=None, source='skills', target_dir='_skills')
 
 Check a built wheel against the repository it was built from.
 
@@ -86,7 +86,7 @@ wheel.
 * **Return type:**
   [`WheelSkillsReport`](#skill.wheel.WheelSkillsReport)
 
-### skill.wheel.wheel_skills_config(package, , backend='hatch', source='skills', target_dir='_skills')
+### skill.wheel.wheel_skills_config(package, `*`, backend='hatch', source='skills', target_dir='_skills')
 
 The `pyproject.toml` settings that put `source` into the wheel as
 `<package>/<target_dir>`, as a nested dict to merge into the file (with tomlkit,
@@ -112,7 +112,7 @@ The build must see `source`: a wheel built from an sdist (the default of
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
 
-### skill.wheel.wheel_skills_snippet(package, , backend='hatch', source='skills', target_dir='_skills')
+### skill.wheel.wheel_skills_snippet(package, `*`, backend='hatch', source='skills', target_dir='_skills')
 
 The recipe as text. hatchling: [`wheel_skills_config()`](#skill.wheel.wheel_skills_config) as `pyproject.toml`
 text, for a file that has none of these tables yet (merge the dict instead when it

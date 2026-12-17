@@ -11,7 +11,7 @@ Terminal-friendly formatting for CLI output.
 | [`format_skill_info_table`](#skill.cli_format.format_skill_info_table)(items)               | Format a list of SkillInfo as an aligned, readable table. |
 | [`format_sources`](#skill.cli_format.format_sources)(sources)                      | Format a list of source dicts for terminal display.       |
 
-### skill.cli_format.format_path_dict(d, , verb='Installed')
+### skill.cli_format.format_path_dict(d, `*`, verb='Installed')
 
 Format a {name: path} dict as readable output.
 
@@ -25,7 +25,7 @@ True
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### skill.cli_format.format_skill(skill, , url=None, dep_warnings=None)
+### skill.cli_format.format_skill(skill, `*`, url=None, dep_warnings=None)
 
 Format a full Skill for terminal display.
 

@@ -96,7 +96,7 @@ Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
 One change [`apply_migration()`](#skill.placement.apply_migration) makes, or a `manual` one it only prints.
 
-### skill.placement.apply_migration(repo_root='.', to='repo-skills', , package=None)
+### skill.placement.apply_migration(repo_root='.', to='repo-skills', `*`, package=None)
 
 Check every step, run them, and return them with the placement after.
 
@@ -108,21 +108,21 @@ a problem it did not have before, unless a manual step explains why.
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Step`](#skill.placement.Step)], [`Placement`](#skill.placement.Placement)]
 
-### skill.placement.detect_placement(repo_root='.', , package=None)
+### skill.placement.detect_placement(repo_root='.', `*`, package=None)
 
 The placement method `repo_root` uses now, with any problem found.
 
 * **Return type:**
   [`Placement`](#skill.placement.Placement)
 
-### skill.placement.method_dir(method, , package_dir=None)
+### skill.placement.method_dir(method, `*`, package_dir=None)
 
 The repository-relative folder that holds the real skill files of `method`.
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### skill.placement.plan_migration(repo_root='.', to='repo-skills', , package=None)
+### skill.placement.plan_migration(repo_root='.', to='repo-skills', `*`, package=None)
 
 The steps that move `repo_root` to method `to`. Changes nothing.
 

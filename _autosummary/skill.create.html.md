@@ -1,6 +1,6 @@
 # skill.create
 
-### skill.create(name, , description='', body='', owner='_local', store=None)
+### skill.create(name, `*`, description='', body='', owner='_local', store=None)
 
 Create a new skill and store it locally.
 

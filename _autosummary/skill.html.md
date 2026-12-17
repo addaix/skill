@@ -33,7 +33,7 @@ from skill.create import validators
 | [`show`](#skill.show)(key)                                | Read and return a skill by its canonical key.                          |
 | [`sources`](#skill.sources)()                                | List registered search backends with their name, homepage, and status. |
 
-### skill.list_skills(, agent_target=None, scope='all')
+### skill.list_skills(`*`, agent_target=None, scope='all')
 
 List locally installed skills, optionally filtered by agent target.
 

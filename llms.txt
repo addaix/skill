@@ -2,11 +2,10 @@
 
 > AI Agent Skill Search and Management
 
-
 ## Pages
 
 - [skill](index.html.md): AI Agent Skill Search and Management
-- [API reference](api.html.md): | &#96;skill&#96;   | AI Agent Skill Search and Management.   |
+- [API reference](api.html.md): | skill | AI Agent Skill Search and Management. |
 - [skill](_autosummary/skill.html.md): AI Agent Skill Search and Management.
 - [skill.ai](_autosummary/skill.ai.html.md): Optional AI facade for semantic search and LLM-powered features.
 - [skill.backends](_autosummary/skill.backends.html.md): Backend protocols and local filesystem backend.
@@ -29,9 +28,9 @@
 - [skill.stores](_autosummary/skill.stores.html.md): Storage layer: LocalSkillStore and SourcedSkillStore via dol.
 - [skill.translate](_autosummary/skill.translate.html.md): Format translators: SKILL.md &lt;-&gt; agent-specific formats.
 - [skill.util](_autosummary/skill.util.html.md): Pure helpers with zero internal imports.
-- [skill.wheel](_autosummary/skill.wheel.html.md): The &#96;wheel-included-skills&#96; placement method: a tested build recipe.
-- [For AI agents](ai-agents.html.md): &#96;skill&#96; ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on &#42;&#42;2026-12-09 10:14 UTC&#42;&#42; from commit &lt;a href="https://github.com/add...
+- [skill.wheel](_autosummary/skill.wheel.html.md): The wheel-included-skills placement method: a tested build recipe.
+- [For AI agents](ai-agents.html.md): skill ships artifacts for coding agents alongside its code. This page lists
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-17 14:03 UTC from commit c0d8411 on branch master, for skill...
 
 ## Optional
 

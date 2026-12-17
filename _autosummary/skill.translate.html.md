@@ -43,7 +43,7 @@ Globs as Cursor itself writes them (unquoted, not valid YAML) are kept verbatim:
 * **Return type:**
   [`Skill`](skill.base.html.md#skill.base.Skill)
 
-### skill.translate.lost_fields(skill, , target_format)
+### skill.translate.lost_fields(skill, `*`, target_format)
 
 What translating *skill* to *target_format* drops; `[]` for a lossless format.
 
@@ -158,7 +158,7 @@ Use ruff.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### skill.translate.translate(skill, , target_format)
+### skill.translate.translate(skill, `*`, target_format)
 
 Translate a Skill to the specified target format.
 

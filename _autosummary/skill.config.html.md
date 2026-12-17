@@ -93,7 +93,7 @@ Load config from TOML, falling back to defaults for missing fields.
 * **Return type:**
   [`SkillConfig`](#skill.config.SkillConfig)
 
-### skill.config.save_config(config, , path=None)
+### skill.config.save_config(config, `*`, path=None)
 
 Save config to TOML.
 

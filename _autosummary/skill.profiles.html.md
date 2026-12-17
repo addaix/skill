@@ -45,7 +45,7 @@ What one host enforces on SKILL.md frontmatter.
 
 Frontmatter keys of the open agent-skills specification.
 
-### skill.profiles.check_profile(, keys, description, profile)
+### skill.profiles.check_profile(`*`, keys, description, profile)
 
 Issues a host profile finds in a skill’s top-level `keys` and `description`.
 
