@@ -57,6 +57,31 @@ Each skill is validated before linking — invalid skills are skipped with a
 warning. The target directory is also checked to ensure it's a recognized
 skills directory.
 
+### Specialise a core skill without copying it
+
+A generic **core** skill (say `dates-core`) and a client's **specialisation** of it stay separate: the specialisation's folder holds a small `overlay.yaml`, and `skill layer-render` writes its `SKILL.md` from the core's current text plus the overlay (and copies the core's `references/`, `scripts/`, `assets/` beside it, so the folder travels alone). Re-render, and every improvement to the core flows in.
+
+```yaml
+# acme-dates/overlay.yaml
+name: acme-dates
+description: Date reasoning for Acme's reports. Use instead of dates-core in this repository.
+core: dates-core                 # a skill name (looked up in ~/.claude/skills) or a path
+set:                             # values for the core's declared extension points
+  date-order: day first (DMY)
+items:
+  - {id: ACME-1, kind: add, text: "A fiscal week starts on Saturday.",
+     reason: "Acme counts weeks from Saturday.", class: instance, forwarded: not-needed}
+  - {id: ACME-2, kind: override, rule: DC-2, text: "**DC-2** Undated entries are next year's; say so.",
+     reason: "Acme plans ahead.", class: instance, forwarded: not-needed}
+```
+
+```
+skill layer-render acme-dates/    # writes acme-dates/SKILL.md (stamped GENERATED)
+skill layer-check acme-dates/     # current | stale | broken | hand-edited | unrendered
+```
+
+The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). See `skill.layer`.
+
 ### CLI
 
 ```
