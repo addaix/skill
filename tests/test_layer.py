@@ -36,11 +36,23 @@ OVERLAY = {
     "core": "../dates-core",
     "set": {"date-order": "day first (DMY)"},
     "items": [
-        {"id": "ACME-1", "kind": "add", "text": "A fiscal week starts on Saturday.",
-         "reason": "Acme reporting", "class": "instance", "forwarded": "not-needed"},
-        {"id": "ACME-2", "kind": "override", "rule": "DC-2",
-         "text": "**DC-2** Acme trips without a year are next year's; say so.",
-         "reason": "Acme plans ahead", "class": "instance", "forwarded": "not-needed"},
+        {
+            "id": "ACME-1",
+            "kind": "add",
+            "text": "A fiscal week starts on Saturday.",
+            "reason": "Acme reporting",
+            "class": "instance",
+            "forwarded": "not-needed",
+        },
+        {
+            "id": "ACME-2",
+            "kind": "override",
+            "rule": "DC-2",
+            "text": "**DC-2** Acme trips without a year are next year's; say so.",
+            "reason": "Acme plans ahead",
+            "class": "instance",
+            "forwarded": "not-needed",
+        },
     ],
 }
 
@@ -78,8 +90,9 @@ def test_core_improvement_flows_in_on_rerender(layout):
     core, spec = layout
     render_skill(spec)
     assert check(spec)["status"] == "current"
-    (core / "SKILL.md").write_text(CORE.replace(
-        "- **DC-3**", "- **DC-4** Prefer ISO 8601 in output.\n- **DC-3**"))
+    (core / "SKILL.md").write_text(
+        CORE.replace("- **DC-3**", "- **DC-4** Prefer ISO 8601 in output.\n- **DC-3**")
+    )
     c = check(spec)
     assert c["status"] == "stale" and "core" in c["reasons"][0]
     render_skill(spec)
@@ -118,16 +131,42 @@ def test_hand_edit_is_refused(layout):
 
 def test_lint_codes():
     _, body = parse_frontmatter(CORE)
-    ov = {**OVERLAY, "set": {"tz": "UTC"}, "items": [
-        {"id": "X", "kind": "remove", "anchor": {"heading": "Rules", "quote": "half-open"},
-         "reason": "r"},
-        {"id": "Y", "kind": "override", "rule": "DC-3", "text": "**DC-3** x", "reason": "r"},
-        {"id": "Z", "kind": "add", "text": "useful to all", "reason": "r", "class": "mechanic"},
-        {"id": "Z", "kind": "add", "text": "dup"},
-    ]}
+    ov = {
+        **OVERLAY,
+        "set": {"tz": "UTC"},
+        "items": [
+            {
+                "id": "X",
+                "kind": "remove",
+                "anchor": {"heading": "Rules", "quote": "half-open"},
+                "reason": "r",
+            },
+            {
+                "id": "Y",
+                "kind": "override",
+                "rule": "DC-3",
+                "text": "**DC-3** x",
+                "reason": "r",
+            },
+            {
+                "id": "Z",
+                "kind": "add",
+                "text": "useful to all",
+                "reason": "r",
+                "class": "mechanic",
+            },
+            {"id": "Z", "kind": "add", "text": "dup"},
+        ],
+    }
     codes = {f["code"] for f in lint(ov, body)}
-    assert {"unknown-extension-point", "quote-anchor", "override-of-extension",
-            "not-forwarded", "duplicate-id", "no-reason"} <= codes
+    assert {
+        "unknown-extension-point",
+        "quote-anchor",
+        "override-of-extension",
+        "not-forwarded",
+        "duplicate-id",
+        "no-reason",
+    } <= codes
 
 
 def test_core_by_name_via_search_dirs(layout, tmp_path):
@@ -146,3 +185,22 @@ def test_cli(layout):
     _, spec = layout
     assert "rendered" in layer_render(str(spec))
     assert layer_check(str(spec)).startswith("current")
+    (spec / "overlay.yaml").write_text(
+        (spec / "overlay.yaml").read_text().replace("DMY", "YMD")
+    )
+    with pytest.raises(SystemExit) as e:
+        layer_check(str(spec), json=True)
+    assert e.value.code == 1
+
+
+def test_bad_status_and_duplicate_rule_id():
+    _, body = parse_frontmatter(CORE + "- **DC-2** again\n")
+    ov = {
+        **OVERLAY,
+        "items": [
+            {**OVERLAY["items"][1]},
+            {"id": "S", "kind": "add", "text": "x", "reason": "r", "status": "retierd"},
+        ],
+    }
+    codes = {f["code"] for f in lint(ov, body)}
+    assert {"rule-id-twice", "bad-status"} <= codes

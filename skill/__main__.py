@@ -206,12 +206,24 @@ def layer_render(skill_dir: str, *, force: bool = False) -> str:
     return "\n".join(lines)
 
 
-def layer_check(skill_dir: str) -> str:
-    """Is a specialisation's rendered SKILL.md current with its core and overlay?"""
+def layer_check(skill_dir: str, *, json: bool = False) -> str:
+    """Is a specialisation's rendered SKILL.md current? Exits 1 unless it is (for CI)."""
+    import json as _json
+
     r = _layer.check(skill_dir)
-    lines = [f"{r['status']}: {'; '.join(r['reasons']) or 'up to date'}"]
-    lines += [f"  {f['level']} {f['code']} {f['item']}: {f['message']}" for f in r["findings"]]
-    return "\n".join(lines)
+    if json:
+        out = _json.dumps(r, indent=2)
+    else:
+        lines = [f"{r['status']}: {'; '.join(r['reasons']) or 'up to date'}"]
+        lines += [
+            f"  {f['level']} {f['code']} {f['item']}: {f['message']}"
+            for f in r["findings"]
+        ]
+        out = "\n".join(lines)
+    if r["status"] != "current":
+        print(out)
+        raise SystemExit(1)
+    return out
 
 
 def link_skills(
