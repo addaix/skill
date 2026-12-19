@@ -30,6 +30,7 @@ from skill import link_skills as _link_skills
 from skill import sources as _sources
 from skill import check_dependencies
 from skill.wheel import check_wheel_skills as _check_wheel_skills
+from skill import layer as _layer
 from skill.placement import DEFAULT_METHOD
 from skill.stores import LocalSkillStore
 from skill.completion import install_completion, maybe_hint_completion
@@ -197,6 +198,34 @@ def create(
     return format_skill(skill)
 
 
+def layer_render(skill_dir: str, *, force: bool = False) -> str:
+    """Render a specialisation's SKILL.md from its overlay.yaml and its core skill."""
+    r = _layer.render_skill(skill_dir, force=force)
+    lines = [f"{r['status']}: {r['path']} (core: {r['core']})"]
+    lines += [f"  {f['level']} {f['code']} {f['item']}: {f['message']}" for f in r["findings"]]
+    return "\n".join(lines)
+
+
+def layer_check(skill_dir: str, *, json: bool = False) -> str:
+    """Is a specialisation's rendered SKILL.md current? Exits 1 unless it is (for CI)."""
+    import json as _json
+
+    r = _layer.check(skill_dir)
+    if json:
+        out = _json.dumps(r, indent=2)
+    else:
+        lines = [f"{r['status']}: {'; '.join(r['reasons']) or 'up to date'}"]
+        lines += [
+            f"  {f['level']} {f['code']} {f['item']}: {f['message']}"
+            for f in r["findings"]
+        ]
+        out = "\n".join(lines)
+    if r["status"] != "current":
+        print(out)
+        raise SystemExit(1)
+    return out
+
+
 def link_skills(
     source: str,
     *,
@@ -268,6 +297,8 @@ COMMANDS = [
     validate,
     show,
     link_skills,
+    layer_render,
+    layer_check,
     placement,
     migrate_placement,
     sources,
