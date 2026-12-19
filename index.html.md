@@ -54,6 +54,31 @@ Each skill is validated before linking — invalid skills are skipped with a
 warning. The target directory is also checked to ensure it’s a recognized
 skills directory.
 
+### Specialise a core skill without copying it
+
+A generic **core** skill (say `dates-core`) and a client’s **specialisation** of it stay separate: the specialisation’s folder holds a small `overlay.yaml`, and `skill layer-render` writes its `SKILL.md` from the core’s current text plus the overlay (and copies the core’s `references/`, `scripts/`, `assets/` beside it, so the folder travels alone). Re-render, and every improvement to the core flows in.
+
+```yaml
+# acme-dates/overlay.yaml
+name: acme-dates
+description: Date reasoning for Acme's reports. Use instead of dates-core in this repository.
+core: dates-core                 # a skill name (looked up in ~/.claude/skills) or a path
+set:                             # values for the core's declared extension points
+  date-order: day first (DMY)
+items:
+  - {id: ACME-1, kind: add, text: "A fiscal week starts on Saturday.",
+     reason: "Acme counts weeks from Saturday.", class: instance, forwarded: not-needed}
+  - {id: ACME-2, kind: override, rule: DC-2, text: "**DC-2** Undated entries are next year's; say so.",
+     reason: "Acme plans ahead.", class: instance, forwarded: not-needed}
+```
+
+```default
+skill layer-render acme-dates/    # writes acme-dates/SKILL.md (stamped GENERATED)
+skill layer-check acme-dates/     # current | stale | broken | hand-edited | unrendered
+```
+
+The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). See `skill.layer`.
+
 ### CLI
 
 ```default
@@ -123,7 +148,7 @@ this repo follows (real files in `skills/`, relative symlinks in `.claude/skills
 
 ### Where should a package’s skills live?
 
-Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](). To see what a repository does and move it to another method:
+Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](misc/docs/skill-placement-guide.md). To see what a repository does and move it to another method:
 
 ```bash
 skill placement .                                    # the method in use, and any problem
@@ -131,7 +156,7 @@ skill migrate-placement . --to package-data-skills   # dry run; add --apply to d
 ```
 
 Packages can also install their own GitHub-published skills programmatically via
-[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](),
+[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](skill/install.py),
 a thin wrapper over the `gh skill` CLI (GitHub CLI 2.90 or later). Pass `pin='v1.2.0'` (a tag or a commit SHA) for a reproducible install that `gh skill update` leaves alone.
 
 `skill` does not try to be an installer for every host: `gh skill` and [`npx skills`](https://github.com/vercel-labs/skills) cover dozens of hosts, with pinning and lockfiles. What they do not do is check a skill: `npx skills add` installs a skill whose `name` is invalid. Run `skill validate` before either.
@@ -170,4 +195,4 @@ Or via entry points in your `pyproject.toml`:
 my-host = "my_package:my_host_target"
 ```
 
-See [Plugin System Documentation]() for full details on contracts, interfaces, and built-in registrations.
+See [Plugin System Documentation](misc/docs/plugin_system.md) for full details on contracts, interfaces, and built-in registrations.

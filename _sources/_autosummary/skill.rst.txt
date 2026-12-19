@@ -27,6 +27,7 @@
    config
    create
    install
+   layer
    placement
    profiles
    registry

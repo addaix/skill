@@ -1,4 +1,4 @@
-> built 2026-12-17 14:20 UTC from 8928984 (master) · skill 0.1.36. Details: build_info.json
+> built 2026-12-19 12:01 UTC from 21c03b4 (master) · skill 0.1.37. Details: build_info.json
 
 # index.html.md
 
@@ -57,6 +57,31 @@ link_skills("/path/to/my-project", target="/other/project/.claude/skills")
 Each skill is validated before linking — invalid skills are skipped with a
 warning. The target directory is also checked to ensure it’s a recognized
 skills directory.
+
+### Specialise a core skill without copying it
+
+A generic **core** skill (say `dates-core`) and a client’s **specialisation** of it stay separate: the specialisation’s folder holds a small `overlay.yaml`, and `skill layer-render` writes its `SKILL.md` from the core’s current text plus the overlay (and copies the core’s `references/`, `scripts/`, `assets/` beside it, so the folder travels alone). Re-render, and every improvement to the core flows in.
+
+```yaml
+# acme-dates/overlay.yaml
+name: acme-dates
+description: Date reasoning for Acme's reports. Use instead of dates-core in this repository.
+core: dates-core                 # a skill name (looked up in ~/.claude/skills) or a path
+set:                             # values for the core's declared extension points
+  date-order: day first (DMY)
+items:
+  - {id: ACME-1, kind: add, text: "A fiscal week starts on Saturday.",
+     reason: "Acme counts weeks from Saturday.", class: instance, forwarded: not-needed}
+  - {id: ACME-2, kind: override, rule: DC-2, text: "**DC-2** Undated entries are next year's; say so.",
+     reason: "Acme plans ahead.", class: instance, forwarded: not-needed}
+```
+
+```default
+skill layer-render acme-dates/    # writes acme-dates/SKILL.md (stamped GENERATED)
+skill layer-check acme-dates/     # current | stale | broken | hand-edited | unrendered
+```
+
+The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). See `skill.layer`.
 
 ### CLI
 
@@ -127,7 +152,7 @@ this repo follows (real files in `skills/`, relative symlinks in `.claude/skills
 
 ### Where should a package’s skills live?
 
-Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](). To see what a repository does and move it to another method:
+Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](misc/docs/skill-placement-guide.md). To see what a repository does and move it to another method:
 
 ```bash
 skill placement .                                    # the method in use, and any problem
@@ -135,7 +160,7 @@ skill migrate-placement . --to package-data-skills   # dry run; add --apply to d
 ```
 
 Packages can also install their own GitHub-published skills programmatically via
-[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](),
+[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](skill/install.py),
 a thin wrapper over the `gh skill` CLI (GitHub CLI 2.90 or later). Pass `pin='v1.2.0'` (a tag or a commit SHA) for a reproducible install that `gh skill update` leaves alone.
 
 `skill` does not try to be an installer for every host: `gh skill` and [`npx skills`](https://github.com/vercel-labs/skills) cover dozens of hosts, with pinning and lockfiles. What they do not do is check a skill: `npx skills add` installs a skill whose `name` is invalid. Run `skill validate` before either.
@@ -174,7 +199,7 @@ Or via entry points in your `pyproject.toml`:
 my-host = "my_package:my_host_target"
 ```
 
-See [Plugin System Documentation]() for full details on contracts, interfaces, and built-in registrations.
+See [Plugin System Documentation](misc/docs/plugin_system.md) for full details on contracts, interfaces, and built-in registrations.
 
 
 # api.html.md
@@ -257,24 +282,25 @@ True
 
 ### Modules
 
-| [`ai`](_autosummary/skill.ai.html.md#module-skill.ai)                                             | Optional AI facade for semantic search and LLM-powered features.          |
-|-----------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
-| [`backends`](_autosummary/skill.backends.html.md#module-skill.backends)                                 | Backend protocols and local filesystem backend.                           |
-| [`base`](_autosummary/skill.base.html.md#module-skill.base)                                         | Core data model and SKILL.md parsing.                                     |
-| [`bundled`](_autosummary/skill.bundled.html.md#module-skill.bundled)                                   | Link a package's bundled skills and agents into one or more Claude homes. |
-| [`cli_format`](_autosummary/skill.cli_format.html.md#module-skill.cli_format)                             | Terminal-friendly formatting for CLI output.                              |
-| [`completion`](_autosummary/skill.completion.html.md#module-skill.completion)                             | Shell completion setup and diagnostics.                                   |
-| [`config`](_autosummary/skill.config.html.md#module-skill.config)                                     | Configuration management via platformdirs and TOML.                       |
-| [`create`](_autosummary/skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally.                                  |
-| [`install`](_autosummary/skill.install.html.md#skill.install)(key, \*[, agent_targets, scope, ...])    | Install a skill into one or more agent target directories.                |
-| [`placement`](_autosummary/skill.placement.html.md#module-skill.placement)                               | Detect a repository's skill placement method, and move it to another one. |
-| [`profiles`](_autosummary/skill.profiles.html.md#module-skill.profiles)                                 | Per-host validation profiles for SKILL.md, and a YAML-safety check.       |
-| [`registry`](_autosummary/skill.registry.html.md#module-skill.registry)                                 | Generic plugin registry with entry point discovery.                       |
-| [`search`](_autosummary/skill.search.html.md#skill.search)(query, \*[, max_results, local_only, ...]) | Search for skills across local index and remote backends.                 |
-| [`stores`](_autosummary/skill.stores.html.md#module-skill.stores)                                     | Storage layer: LocalSkillStore and SourcedSkillStore via dol.             |
-| [`translate`](_autosummary/skill.translate.html.md#module-skill.translate)                               | Format translators: SKILL.md <-> agent-specific formats.                  |
-| [`util`](_autosummary/skill.util.html.md#module-skill.util)                                         | Pure helpers with zero internal imports.                                  |
-| [`wheel`](_autosummary/skill.wheel.html.md#module-skill.wheel)                                       | The `wheel-included-skills` placement method: a tested build recipe.      |
+| [`ai`](_autosummary/skill.ai.html.md#module-skill.ai)                                             | Optional AI facade for semantic search and LLM-powered features.                         |
+|-----------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|
+| [`backends`](_autosummary/skill.backends.html.md#module-skill.backends)                                 | Backend protocols and local filesystem backend.                                          |
+| [`base`](_autosummary/skill.base.html.md#module-skill.base)                                         | Core data model and SKILL.md parsing.                                                    |
+| [`bundled`](_autosummary/skill.bundled.html.md#module-skill.bundled)                                   | Link a package's bundled skills and agents into one or more Claude homes.                |
+| [`cli_format`](_autosummary/skill.cli_format.html.md#module-skill.cli_format)                             | Terminal-friendly formatting for CLI output.                                             |
+| [`completion`](_autosummary/skill.completion.html.md#module-skill.completion)                             | Shell completion setup and diagnostics.                                                  |
+| [`config`](_autosummary/skill.config.html.md#module-skill.config)                                     | Configuration management via platformdirs and TOML.                                      |
+| [`create`](_autosummary/skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally.                                                 |
+| [`install`](_autosummary/skill.install.html.md#skill.install)(key, \*[, agent_targets, scope, ...])    | Install a skill into one or more agent target directories.                               |
+| [`layer`](_autosummary/skill.layer.html.md#module-skill.layer)                                       | Layer a specialisation over a core skill: core + keyed overlay -> one rendered SKILL.md. |
+| [`placement`](_autosummary/skill.placement.html.md#module-skill.placement)                               | Detect a repository's skill placement method, and move it to another one.                |
+| [`profiles`](_autosummary/skill.profiles.html.md#module-skill.profiles)                                 | Per-host validation profiles for SKILL.md, and a YAML-safety check.                      |
+| [`registry`](_autosummary/skill.registry.html.md#module-skill.registry)                                 | Generic plugin registry with entry point discovery.                                      |
+| [`search`](_autosummary/skill.search.html.md#skill.search)(query, \*[, max_results, local_only, ...]) | Search for skills across local index and remote backends.                                |
+| [`stores`](_autosummary/skill.stores.html.md#module-skill.stores)                                     | Storage layer: LocalSkillStore and SourcedSkillStore via dol.                            |
+| [`translate`](_autosummary/skill.translate.html.md#module-skill.translate)                               | Format translators: SKILL.md <-> agent-specific formats.                                 |
+| [`util`](_autosummary/skill.util.html.md#module-skill.util)                                         | Pure helpers with zero internal imports.                                                 |
+| [`wheel`](_autosummary/skill.wheel.html.md#module-skill.wheel)                                       | The `wheel-included-skills` placement method: a tested build recipe.                     |
 
 
 # _autosummary/skill.ai.html.md
@@ -1211,6 +1237,248 @@ was installed.
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
 
+# _autosummary/skill.layer.html.md
+
+# skill.layer
+
+Layer a specialisation over a core skill: core + keyed overlay -> one rendered SKILL.md.
+
+A **core** skill is generic (no client, no project). A **specialisation** adapts it for one
+client or domain without copying it. The specialisation’s source is a small
+`overlay.yaml` in its own skill folder; [`render_skill()`](_autosummary/skill.layer.html.md#skill.layer.render_skill) writes that folder’s
+`SKILL.md` from the core’s current text plus the overlay, and copies the core’s
+`references/`, `scripts/` and `assets/` beside it so the folder travels alone. Re-render
+and every improvement to the core flows in; nothing is merged by hand.
+
+The model reading the rendered skill sees **one document with no contradictions**: values
+are substituted, overridden rules are replaced in place, removed rules are gone. That is the
+point of rendering instead of loading two skills side by side, where the model would have
+to decide which of two conflicting lines wins (and does so unreliably).
+
+What a core declares, so a layer can address it by key instead of by line:
+
+- an `## Extension points` table: `| `key` | default | meaning |`; a layer sets values
+  with `set: {key: value}`;
+- rule IDs: a rule is a line (list item or paragraph) starting `**TR-3**`; a layer
+  overrides or removes it with `rule: TR-3`. A `{heading, quote}` anchor reaches any
+  other passage, as an escape hatch the lint counts.
+
+`overlay.yaml`:
+
+```default
+name: acme-temporal-reasoning
+description: Temporal reasoning for Acme trips (Acme's date conventions) ...
+core: temporal-reasoning        # a skill name (looked up) or a path
+set:
+  date-order: DMY
+items:
+  - id: ACME-TR-1
+    kind: add                   # add | override | remove
+    text: "A fiscal week starts on Saturday."
+    reason: "Acme's reports count weeks from Saturday."
+    origin: "issue 12"
+    class: instance             # instance (this client) | mechanic (useful to all)
+    forwarded: not-needed       # no | not-needed | <url of the core issue>
+  - id: ACME-TR-2
+    kind: override
+    rule: TR-4
+    text: "**TR-4** Acme writes dates day first: 03/04 is 3 April."
+    reason: ...
+```
+
+Items carry Debian DEP-3’s provenance fields (`origin`, `forwarded`) so that a rule
+useful to every client (`class: mechanic`) is noticed and sent upstream to the core
+instead of living on as a local patch: [`check()`](_autosummary/skill.layer.html.md#skill.layer.check) lists them.
+
+```pycon
+>>> core = '''# Temporal reasoning
+...
+... ## Extension points
+...
+... | key | default | meaning |
+... |---|---|---|
+... | `date-order` | ask | how to read 03/04 |
+...
+... ## Rules
+...
+... - **TR-1** Trips are half-open intervals.
+... - **TR-2** Never guess a year silently.
+... '''
+>>> overlay = {"name": "acme-tr", "description": "Acme", "core": "x",
+...   "set": {"date-order": "DMY"},
+...   "items": [{"id": "ACME-1", "kind": "override", "rule": "TR-2",
+...              "text": "**TR-2** Acme trips are always next year.", "reason": "r"},
+...             {"id": "ACME-2", "kind": "add", "text": "Weeks start on Saturday.",
+...              "reason": "r"}]}
+>>> body = apply_overlay(core, overlay)
+>>> "DMY" in body, "guess a year" in body, "always next year" in body, "**ACME-2**" in body
+(True, False, True, True)
+>>> lint(overlay | {"set": {"week-start": "Mo"}}, core)[0]["code"]
+'unknown-extension-point'
+```
+
+### Module Attributes
+
+| [`RESOURCE_DIRS`](_autosummary/skill.layer.html.md#skill.layer.RESOURCE_DIRS)   | The folders of a core copied beside the rendered SKILL.md.   |
+|------------------------------------------------------------------|--------------------------------------------------------------|
+
+### Functions
+
+| [`apply_overlay`](_autosummary/skill.layer.html.md#skill.layer.apply_overlay)(core_body, overlay)               | The core body with the overlay's values set and its items applied.                  |
+|--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
+| [`check`](_autosummary/skill.layer.html.md#skill.layer.check)(skill_dir, \*[, search_dirs])             | Is the rendered skill current? `{status, reasons, findings, upstream}`.             |
+| [`core_fingerprint`](_autosummary/skill.layer.html.md#skill.layer.core_fingerprint)(core_dir)                      | A short hash of the core's SKILL.md and resources: changes when the core changes.   |
+| [`default_core_dirs`](_autosummary/skill.layer.html.md#skill.layer.default_core_dirs)([project])                    | Where a core named by bare name is looked up, in order.                             |
+| [`extension_points`](_autosummary/skill.layer.html.md#skill.layer.extension_points)(body)                          | The core's declared extension points: `{key: {"default", "meaning", "row"}}`.       |
+| [`file_status`](_autosummary/skill.layer.html.md#skill.layer.file_status)(path)                               | `missing`, `generated` (hash matches), `hand-edited` or `foreign` (no stamp).       |
+| [`find_core`](_autosummary/skill.layer.html.md#skill.layer.find_core)(ref, \*[, search_dirs, relative_to])  | The folder of the core skill `ref`: a path, or a name looked up in search dirs.     |
+| [`lint`](_autosummary/skill.layer.html.md#skill.layer.lint)(overlay, core_body)                        | Problems of an overlay against its core: each `{level, code, item, message}`.       |
+| [`load_overlay`](_autosummary/skill.layer.html.md#skill.layer.load_overlay)(path)                              | The overlay mapping from `overlay.yaml` (or a skill folder holding one).            |
+| [`locate`](_autosummary/skill.layer.html.md#skill.layer.locate)(body, item)                              | Span an override or remove item acts on: by `rule` ID, or by `anchor` quote.        |
+| [`render`](_autosummary/skill.layer.html.md#skill.layer.render)(overlay, core_dir)                       | The rendered `SKILL.md` text (stamped) for `overlay` over the core in `core_dir`.   |
+| [`render_skill`](_autosummary/skill.layer.html.md#skill.layer.render_skill)(skill_dir, \*[, search_dirs, ...]) | Render `skill_dir/SKILL.md` from its `overlay.yaml` and the core.                   |
+| [`rule_span`](_autosummary/skill.layer.html.md#skill.layer.rule_span)(body, rule_id)                        | Span of the rule whose line starts `**<rule_id>**`, through its continuation lines. |
+| [`section_span`](_autosummary/skill.layer.html.md#skill.layer.section_span)(body, heading)                     | Character span of the section under `heading` (to the next heading of its level).   |
+
+### skill.layer.RESOURCE_DIRS *= ('references', 'scripts', 'assets')*
+
+The folders of a core copied beside the rendered SKILL.md.
+
+### skill.layer.apply_overlay(core_body, overlay)
+
+The core body with the overlay’s values set and its items applied.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### skill.layer.check(skill_dir, `*`, search_dirs=None)
+
+Is the rendered skill current? `{status, reasons, findings, upstream}`.
+
+`status` is `current`, `stale` (the core or the overlay changed since the render:
+run `skill layer-render`), `hand-edited`, `unrendered` or `broken` (the lint
+has errors: a target vanished from the core, an unknown key). `upstream` lists the
+items marked `class: mechanic` that were not forwarded to the core.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### skill.layer.core_fingerprint(core_dir)
+
+A short hash of the core’s SKILL.md and resources: changes when the core changes.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### skill.layer.default_core_dirs(project='.')
+
+Where a core named by bare name is looked up, in order.
+
+The project’s own skill folders (`.claude/skills`, `.agents/skills`), then every
+Claude Code home’s `skills` (`claude_homes()`: `~/.claude`, `~/.claude-*`,
+`CLAUDE_CONFIG_DIR`), then `~/.agents/skills`.
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
+### skill.layer.extension_points(body)
+
+The core’s declared extension points: `{key: {"default", "meaning", "row"}}`.
+
+```pycon
+>>> b = "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+>>> extension_points(b)["wk"]["default"]
+'Mo'
+```
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
+
+### skill.layer.file_status(path)
+
+`missing`, `generated` (hash matches), `hand-edited` or `foreign` (no stamp).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### skill.layer.find_core(ref, `*`, search_dirs=None, relative_to=None)
+
+The folder of the core skill `ref`: a path, or a name looked up in search dirs.
+
+Search order for a name: `search_dirs`, by default [`default_core_dirs()`](_autosummary/skill.layer.html.md#skill.layer.default_core_dirs).
+
+* **Return type:**
+  [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)
+
+### skill.layer.lint(overlay, core_body)
+
+Problems of an overlay against its core: each `{level, code, item, message}`.
+
+`error` stops a render (an unknown key, a missing target, no reason); `warning`
+does not (an anchor by quote instead of by rule ID, a mechanic not sent upstream).
+
+* **Return type:**
+  [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
+
+### skill.layer.load_overlay(path)
+
+The overlay mapping from `overlay.yaml` (or a skill folder holding one).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### skill.layer.locate(body, item)
+
+Span an override or remove item acts on: by `rule` ID, or by `anchor` quote.
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`int`](https://docs.python.org/3/builtins/functions.html#int), [`int`](https://docs.python.org/3/builtins/functions.html#int)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### skill.layer.render(overlay, core_dir)
+
+The rendered `SKILL.md` text (stamped) for `overlay` over the core in `core_dir`.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### skill.layer.render_skill(skill_dir, `*`, search_dirs=None, force=False, write=True)
+
+Render `skill_dir/SKILL.md` from its `overlay.yaml` and the core.
+
+Refuses (`status: "refused"`) when the lint finds an error, or when the existing
+SKILL.md was edited by hand (unless `force`). Returns `{status, path, findings}`.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
+### skill.layer.rule_span(body, rule_id)
+
+Span of the rule whose line starts `**<rule_id>**`, through its continuation lines.
+
+```pycon
+>>> b = "- **TR-1** one\n  more\n- **TR-2** two\n"
+>>> s = rule_span(b, "TR-1"); b[s[0]:s[1]]
+'- **TR-1** one\n  more\n'
+>>> rule_span(b, "TR-9") is None
+True
+```
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`int`](https://docs.python.org/3/builtins/functions.html#int), [`int`](https://docs.python.org/3/builtins/functions.html#int)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+### skill.layer.section_span(body, heading)
+
+Character span of the section under `heading` (to the next heading of its level).
+
+```pycon
+>>> section_span("# A\n## B\nx\n## C\ny\n", "B")
+(9, 11)
+```
+
+* **Return type:**
+  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`int`](https://docs.python.org/3/builtins/functions.html#int), [`int`](https://docs.python.org/3/builtins/functions.html#int)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
+
+
 # _autosummary/skill.placement.html.md
 
 # skill.placement
@@ -2113,18 +2381,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-17 14:20 UTC** from commit 8928984 on branch master, for **skill 0.1.36** (from pyproject.toml).
+This documentation was built on **2026-12-19 12:01 UTC** from commit 21c03b4 on branch master, for **skill 0.1.37** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.36) is behind the latest release on PyPI (0.1.37): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.37) is behind the latest release on PyPI (0.1.38): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 8928984fc64aeacc65cbbd6d445abe2fec314879 |
+| Commit              | 21c03b445585f28b094d0b4b7c4c3b3ec652389d |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2135,9 +2403,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 50073902342                                                                   |
+| Run          | 50484609129                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 8928984fc64aeacc65cbbd6d445abe2fec314879 (in the history of the built commit) |
+| Event commit | 21c03b445585f28b094d0b4b7c4c3b3ec652389d (in the history of the built commit) |
 
 ## Tools
 
@@ -2162,13 +2430,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.37, newer than the documented version (0.1.36).
+Latest release: 0.1.38, newer than the documented version (0.1.37).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 8928984fc64aeacc65cbbd6d445abe2fec314879
+git checkout 21c03b445585f28b094d0b4b7c4c3b3ec652389d
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

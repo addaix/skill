@@ -92,6 +92,7 @@
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.config.html">skill.config</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.create.html">skill.create</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.install.html">skill.install</a></li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.layer.html">skill.layer</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.placement.html">skill.placement</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.profiles.html">skill.profiles</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.registry.html">skill.registry</a></li>
@@ -171,6 +172,28 @@ in one shot:</p>
 <p>Each skill is validated before linking — invalid skills are skipped with a
 warning. The target directory is also checked to ensure it’s a recognized
 skills directory.</p>
+</section>
+<section id="specialise-a-core-skill-without-copying-it">
+<h3>Specialise a core skill without copying it<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#specialise-a-core-skill-without-copying-it" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#specialise-a-core-skill-without-copying-it'">¶</a></h3>
+<p>A generic <strong>core</strong> skill (say <code class="docutils literal notranslate"><span class="pre">dates-core</span></code>) and a client’s <strong>specialisation</strong> of it stay separate: the specialisation’s folder holds a small <code class="docutils literal notranslate"><span class="pre">overlay.yaml</span></code>, and <code class="docutils literal notranslate"><span class="pre">skill</span> <span class="pre">layer-render</span></code> writes its <code class="docutils literal notranslate"><span class="pre">SKILL.md</span></code> from the core’s current text plus the overlay (and copies the core’s <code class="docutils literal notranslate"><span class="pre">references/</span></code>, <code class="docutils literal notranslate"><span class="pre">scripts/</span></code>, <code class="docutils literal notranslate"><span class="pre">assets/</span></code> beside it, so the folder travels alone). Re-render, and every improvement to the core flows in.</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="c1"># acme-dates/overlay.yaml</span>
+</span><span id="line-2"><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">acme-dates</span>
+</span><span id="line-3"><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Date reasoning for Acme's reports. Use instead of dates-core in this repository.</span>
+</span><span id="line-4"><span class="nt">core</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">dates-core</span><span class="w">                 </span><span class="c1"># a skill name (looked up in ~/.claude/skills) or a path</span>
+</span><span id="line-5"><span class="nt">set</span><span class="p">:</span><span class="w">                             </span><span class="c1"># values for the core's declared extension points</span>
+</span><span id="line-6"><span class="w">  </span><span class="nt">date-order</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">day first (DMY)</span>
+</span><span id="line-7"><span class="nt">items</span><span class="p">:</span>
+</span><span id="line-8"><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="nv">ACME-1</span><span class="p p-Indicator">,</span><span class="nt"> kind</span><span class="p">:</span><span class="w"> </span><span class="nv">add</span><span class="p p-Indicator">,</span><span class="nt"> text</span><span class="p">:</span><span class="w"> </span><span class="s">"A</span><span class="nv"> </span><span class="s">fiscal</span><span class="nv"> </span><span class="s">week</span><span class="nv"> </span><span class="s">starts</span><span class="nv"> </span><span class="s">on</span><span class="nv"> </span><span class="s">Saturday."</span><span class="p p-Indicator">,</span>
+</span><span id="line-9"><span class="nt">     reason</span><span class="p">:</span><span class="w"> </span><span class="s">"Acme</span><span class="nv"> </span><span class="s">counts</span><span class="nv"> </span><span class="s">weeks</span><span class="nv"> </span><span class="s">from</span><span class="nv"> </span><span class="s">Saturday."</span><span class="p p-Indicator">,</span><span class="nt"> class</span><span class="p">:</span><span class="w"> </span><span class="nv">instance</span><span class="p p-Indicator">,</span><span class="nt"> forwarded</span><span class="p">:</span><span class="w"> </span><span class="nv">not-needed</span><span class="p p-Indicator">}</span>
+</span><span id="line-10"><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="nv">ACME-2</span><span class="p p-Indicator">,</span><span class="nt"> kind</span><span class="p">:</span><span class="w"> </span><span class="nv">override</span><span class="p p-Indicator">,</span><span class="nt"> rule</span><span class="p">:</span><span class="w"> </span><span class="nv">DC-2</span><span class="p p-Indicator">,</span><span class="nt"> text</span><span class="p">:</span><span class="w"> </span><span class="s">"**DC-2**</span><span class="nv"> </span><span class="s">Undated</span><span class="nv"> </span><span class="s">entries</span><span class="nv"> </span><span class="s">are</span><span class="nv"> </span><span class="s">next</span><span class="nv"> </span><span class="s">year's;</span><span class="nv"> </span><span class="s">say</span><span class="nv"> </span><span class="s">so."</span><span class="p p-Indicator">,</span>
+</span><span id="line-11"><span class="nt">     reason</span><span class="p">:</span><span class="w"> </span><span class="s">"Acme</span><span class="nv"> </span><span class="s">plans</span><span class="nv"> </span><span class="s">ahead."</span><span class="p p-Indicator">,</span><span class="nt"> class</span><span class="p">:</span><span class="w"> </span><span class="nv">instance</span><span class="p p-Indicator">,</span><span class="nt"> forwarded</span><span class="p">:</span><span class="w"> </span><span class="nv">not-needed</span><span class="p p-Indicator">}</span>
+</span></code></pre></div>
+</div>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="n">skill</span> <span class="n">layer</span><span class="o">-</span><span class="n">render</span> <span class="n">acme</span><span class="o">-</span><span class="n">dates</span><span class="o">/</span>    <span class="c1"># writes acme-dates/SKILL.md (stamped GENERATED)</span>
+</span><span id="line-2"><span class="n">skill</span> <span class="n">layer</span><span class="o">-</span><span class="n">check</span> <span class="n">acme</span><span class="o">-</span><span class="n">dates</span><span class="o">/</span>     <span class="c1"># current | stale | broken | hand-edited | unrendered</span>
+</span></code></pre></div>
+</div>
+<p>The core addresses its variation points by key: an <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Extension</span> <span class="pre">points</span></code> table (key, default, meaning) and rule IDs (a rule line starting <code class="docutils literal notranslate"><span class="pre">**DC-2**</span></code>). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a <code class="docutils literal notranslate"><span class="pre">class:</span> <span class="pre">mechanic</span></code> item not sent upstream (<code class="docutils literal notranslate"><span class="pre">forwarded</span></code>). See <code class="docutils literal notranslate"><span class="pre">skill.layer</span></code>.</p>
 </section>
 <section id="cli">
 <h3>CLI<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#cli" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#cli'">¶</a></h3>
@@ -315,13 +338,14 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 
 </section>
 </section>
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-17 14:20 UTC from <a href="https://github.com/addaix/skill/commit/8928984fc64aeacc65cbbd6d445abe2fec314879">8928984</a> (master) · skill 0.1.36 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-19 12:01 UTC from <a href="https://github.com/addaix/skill/commit/21c03b445585f28b094d0b4b7c4c3b3ec652389d">21c03b4</a> (master) · skill 0.1.37 · <a href="about-this-build.html">about this build</a></p>
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
 <li><a :data-current="activeSection === '#install'" class="reference internal" href="#install">Install</a></li>
 <li><a :data-current="activeSection === '#quick-start'" class="reference internal" href="#quick-start">Quick Start</a><ul>
 <li><a :data-current="activeSection === '#link-skills-from-a-project'" class="reference internal" href="#link-skills-from-a-project">Link skills from a project</a></li>
+<li><a :data-current="activeSection === '#specialise-a-core-skill-without-copying-it'" class="reference internal" href="#specialise-a-core-skill-without-copying-it">Specialise a core skill without copying it</a></li>
 <li><a :data-current="activeSection === '#cli'" class="reference internal" href="#cli">CLI</a></li>
 <li><a :data-current="activeSection === '#shell-completion'" class="reference internal" href="#shell-completion">Shell completion</a></li>
 </ul>
@@ -344,7 +368,7 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 </div>
 </footer>
 </div>
-<script src="_static/documentation_options.js?v=1c946a6c"></script>
+<script src="_static/documentation_options.js?v=b8ecee75"></script>
 <script src="_static/doctools.js?v=fd6eb6e6"></script>
 <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="_static/clipboard.min.js?v=a7894cd8"></script>

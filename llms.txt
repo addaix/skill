@@ -21,6 +21,7 @@
 - [skill.config](_autosummary/skill.config.html.md): Configuration management via platformdirs and TOML.
 - [skill.create](_autosummary/skill.create.html.md): Create a new skill and store it locally.
 - [skill.install](_autosummary/skill.install.html.md): Install a skill into one or more agent target directories.
+- [skill.layer](_autosummary/skill.layer.html.md): Layer a specialisation over a core skill: core + keyed overlay -&gt; one rendered SKILL.md.
 - [skill.placement](_autosummary/skill.placement.html.md): Detect a repository’s skill placement method, and move it to another one.
 - [skill.profiles](_autosummary/skill.profiles.html.md): Per-host validation profiles for SKILL.md, and a YAML-safety check.
 - [skill.registry](_autosummary/skill.registry.html.md): Generic plugin registry with entry point discovery.
@@ -30,7 +31,7 @@
 - [skill.util](_autosummary/skill.util.html.md): Pure helpers with zero internal imports.
 - [skill.wheel](_autosummary/skill.wheel.html.md): The wheel-included-skills placement method: a tested build recipe.
 - [For AI agents](ai-agents.html.md): skill ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-17 14:20 UTC from commit 8928984 on branch master, for skill...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-19 12:01 UTC from commit 21c03b4 on branch master, for skill...
 
 ## Optional
 
