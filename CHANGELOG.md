@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.38] - 2026-12-19
+
+- layer: render a specialisation of a core skill from a keyed overlay ([#56](https://github.com/addaix/skill/pull/56))
+
 ## [0.1.37] - 2026-12-17
 
 - skill-package-setup: how a person calls an uploaded skill in a claude.ai chat (/ menu, not +)

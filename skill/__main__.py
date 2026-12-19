@@ -202,7 +202,9 @@ def layer_render(skill_dir: str, *, force: bool = False) -> str:
     """Render a specialisation's SKILL.md from its overlay.yaml and its core skill."""
     r = _layer.render_skill(skill_dir, force=force)
     lines = [f"{r['status']}: {r['path']} (core: {r['core']})"]
-    lines += [f"  {f['level']} {f['code']} {f['item']}: {f['message']}" for f in r["findings"]]
+    lines += [
+        f"  {f['level']} {f['code']} {f['item']}: {f['message']}" for f in r["findings"]
+    ]
     return "\n".join(lines)
 
 
