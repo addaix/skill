@@ -110,14 +110,20 @@ def rule_line(rule_id: str, *, literal: bool = True) -> re.Pattern:
     )
 
 
-_FENCE_OPEN = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
+#: A fence line: any indentation, after any list markers or quote marks (a fence opened
+#: inside a list item, nested lists included); the fence, then its info string.
+_FENCE_OPEN = re.compile(
+    r"^(?:[ \t]*(?:[-*+]|\d+[.)]|>)(?=[ \t]))*[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$"
+)
 
 
 def fenced_lines(lines: Sequence[str]) -> set[int]:
     """The indices of *lines* inside a fenced code block, its fence lines included
-    (CommonMark: a fence closes on the same character, at least as long, with nothing
+    (as CommonMark: a fence closes on the same character, at least as long, with nothing
     after it but spaces; an unclosed fence runs to the end; a backtick fence's info string
-    holds no backtick, so ```` ```x``` ```` on one line opens nothing).
+    holds no backtick, so ```` ```x``` ```` on one line opens nothing; unlike CommonMark, a
+    fence may be indented any depth or opened on a list item's line, as SKILL.md examples
+    nested in lists are).
 
     >>> sorted(fenced_lines(["a", "```py", "b", "```", "c"]))
     [1, 2, 3]
@@ -214,34 +220,24 @@ def locate(body: str, item: Mapping) -> tuple[int, int] | None:
     return (at, at + len(anchor["quote"])) if at >= 0 else None
 
 
-def _cells(line: str) -> list[str]:
-    r"""A table row's cells: split on the pipes that are not escaped (``\|``) and not inside
-    a code span.
+def _split_row(line: str) -> list[str]:
+    r"""A table row's cells as written (spaces kept), split on the pipes that are not
+    escaped: as on GitHub, a pipe inside a cell, code spans included, is written ``\|``.
 
-    >>> _cells("| `a|b` | x \\| y | z |")
-    ['`a|b`', 'x \\| y', 'z']
+    >>> _split_row("| `a\\|b` | x | `C:\\` |")
+    [' `a\\|b` ', ' x ', ' `C:\\` ']
     """
     row = line.strip()
     if row.startswith("|"):
         row = row[1:]
-    cells, cur, code, i = [], [], False, 0
-    while i < len(row):
-        ch = row[i]
-        if ch == "\\" and i + 1 < len(row):
-            cur.append(row[i : i + 2])
-            i += 2
-            continue
-        if ch == "`":
-            code = not code
-        if ch == "|" and not code:
-            cells.append("".join(cur).strip())
-            cur = []
-        else:
-            cur.append(ch)
-        i += 1
-    if "".join(cur).strip():
-        cells.append("".join(cur).strip())
-    return cells
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    return re.split(r"(?<!\\)\|", row)
+
+
+def _cells(line: str) -> list[str]:
+    """A table row's cells, stripped (:func:`_split_row`)."""
+    return [c.strip() for c in _split_row(line)]
 
 
 def _is_rule_row(cells: list[str]) -> bool:
@@ -323,8 +319,23 @@ def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[
     []
     """
     tables = _tables(body, heading)
-    if not tables:
+    if tables is None:
         return []
+    stray = [
+        ln
+        for ln in _section_lines(body, heading) or []
+        if ln.lstrip().startswith("|") and not any(ln in t for t in tables)
+    ]
+    stray_problem = (
+        [
+            f"the {heading} line {stray[0].strip()!r} looks like a table row but is in no "
+            "table (a header and a |---| delimiter row, with no blank line between rows)"
+        ]
+        if stray
+        else []
+    )
+    if not tables:
+        return stray_problem
     seen: dict[str, int] = {}
     for rid in rule_ids(body):
         seen[rid] = seen.get(rid, 0) + 1
@@ -340,16 +351,7 @@ def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[
                 f"the {heading} table's header is {header}, "
                 f"not {' | '.join(EXTENSION_COLUMNS)}"
             )
-    stray = [
-        ln
-        for ln in _section_lines(body, heading) or []
-        if ln.lstrip().startswith("|") and not any(ln in t for t in tables)
-    ]
-    if stray:
-        problems.append(
-            f"the {heading} line {stray[0].strip()!r} looks like a table row but is in no "
-            "table (a header and a |---| delimiter row, with no blank line between rows)"
-        )
+    problems += stray_problem
     keys: set[str] = set()
     for line in (row for t in tables for row in t[2:]):
         cells = _cells(line)
@@ -536,7 +538,7 @@ def set_values(
         if key not in points:
             continue
         row = points[key]["row"]
-        cells = row.strip().strip("|").split("|")
+        cells = _split_row(row)
         cells[1] = f" {value} *(set by {set_by}; core default: {points[key]['default']})* "
         body = body.replace(row, "|" + "|".join(cells) + "|", 1)
     return body

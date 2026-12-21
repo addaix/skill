@@ -144,13 +144,19 @@ def test_a_fenced_example_table_is_not_the_table():
     assert set(ov.extension_points(core)) == {"wk"}
 
 
-def test_a_pipe_inside_code_or_escaped_is_inside_its_cell():
+def test_an_escaped_pipe_is_inside_its_cell_and_a_lone_backtick_swallows_nothing():
     core = (
         "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n"
-        "| `sep` | `a|b` | one of a \\| b |\n"
+        "| `sep` | `a\\|b` | one of a \\| b |\n| `root` | `C:\\` | the root dir |\n"
+        "| `wk` | `Mo | week start |\n"
     )
     assert ov.convention_problems(core) == []
-    assert ov.extension_points(core)["sep"]["default"] == "`a|b`"
+    points = ov.extension_points(core)
+    assert points["sep"]["default"] == "`a\\|b`"
+    assert points["root"]["default"] == "`C:\\`" and points["wk"]["meaning"] == "week start"
+    out = ov.apply(core, {"name": "n", "set": {"sep": "X", "root": "D:"}})
+    assert "| `sep` | X *(set by n; core default: `a\\|b`)* | one of a \\| b |" in out
+    assert "| `root` | D: *(set by n; core default: `C:\\`)* | the root dir |" in out
 
 
 def test_rows_without_a_table_are_named():
@@ -172,3 +178,19 @@ def test_rows_without_a_table_are_named():
 def test_rule_ids_skip_every_fence_shape(fence):
     assert ov.rule_ids(fence + "- **TR-1** the rule\n") in (["TR-1"], [])
     assert ov.rule_ids("- **TR-1** the rule\n" + fence) == ["TR-1"]
+
+
+
+def test_a_fence_opened_on_a_list_item_or_nested_is_a_fence():
+    core = (
+        "## Extension points\n\n- an example:\n  ```md\n  | x | y |\n  ```\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+    nested = "- a\n  10. b\n       ```\n       - **TR-1** example\n       ```\n- **TR-1** rule\n"
+    assert ov.rule_ids(nested) == ["TR-1"]
+
+
+def test_rows_with_no_table_at_all_are_named():
+    core = "## Extension points\n\n| key | default | meaning |\n| `wk` | Mo | week start |\n"
+    assert any("in no table" in p for p in ov.convention_problems(core))
