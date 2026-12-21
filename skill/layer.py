@@ -206,9 +206,16 @@ def lint(overlay: dict, core_body: str) -> list[dict]:
 
     ``error`` stops a render (an unknown key, a missing target, no reason); ``warning``
     does not (an anchor by quote instead of by rule ID, a mechanic not sent upstream).
-    The engine is :func:`skill.overlay.lint`.
+    The engine is :func:`skill.overlay.lint`. This host renders no ``frontmatter:``
+    block (the core's tool list is never widened), so an overlay with one is refused.
     """
-    return _engine.lint(overlay, core_body)
+    findings = _engine.lint(overlay, core_body)
+    if overlay.get("frontmatter"):
+        findings.append({"level": "error", "code": "frontmatter-unsupported",
+                         "item": "frontmatter",
+                         "message": "skill layer does not apply a frontmatter block: "
+                         "set name and description at the top of overlay.yaml"})  # fmt: skip
+    return findings
 
 
 def apply_overlay(core_body: str, overlay: dict) -> str:

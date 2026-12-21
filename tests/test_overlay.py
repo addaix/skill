@@ -82,15 +82,41 @@ def _skill(tmp_path, body):
     return str(d)
 
 
-def test_validate_checks_the_conventions_a_layer_relies_on(tmp_path):
-    good = BASE + "\n## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
-    assert validate(_skill(tmp_path / "a", good)) == []
-    twice = BASE + "- **TR-1** Again.\n"
+EXT = "\n## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+
+
+def test_validate_checks_the_conventions_a_layer_core_relies_on(tmp_path):
+    assert validate(_skill(tmp_path / "a", BASE + EXT)) == []
+    twice = BASE + "- **TR-1** Again.\n" + EXT
     assert any("TR-1 opens 2 lines" in i for i in validate(_skill(tmp_path / "b", twice)))
     table = "## Extension points\n\n| key | value |\n|---|---|\n| wk | Mo |\n"
     issues = validate(_skill(tmp_path / "c", table))
     assert any("header" in i for i in issues) and any("2 cells" in i for i in issues)
 
 
-def test_a_skill_without_rules_or_extension_points_is_not_checked(tmp_path):
-    assert validate(_skill(tmp_path / "a", "Plain body with **bold** words.\n")) == []
+def test_a_skill_that_is_no_layer_core_is_not_checked(tmp_path):
+    plain = "Plain body with **bold** words.\n1. **COVID-19** a\n2. **COVID-19** b\n"
+    assert validate(_skill(tmp_path / "a", plain)) == []
+    listed = "## Extension points\n\n- add a backend\n- add a profile\n"
+    assert validate(_skill(tmp_path / "b", listed)) == []
+
+
+def test_a_rule_shown_in_a_fenced_example_is_no_second_rule(tmp_path):
+    body = BASE + "\n```markdown\n- **TR-1** as a layer would write it\n```\n" + EXT
+    assert validate(_skill(tmp_path / "a", body)) == []
+
+
+def test_a_table_without_leading_pipes_is_read():
+    core = "## Extension points\n\nkey | default | meaning\n---|---|---\n`wk` | Mo | week start\n"
+    assert ov.extension_points(core)["wk"]["default"] == "Mo"
+    assert ov.lint({"set": {"wk": "Sa"}}, core) == []
+    assert ov.convention_problems(core) == []
+    prose = "## Extension points\n\nChoose a | b as you like.\n"
+    assert ov.extension_points(prose) == {}
+
+
+def test_the_layer_host_refuses_a_frontmatter_block():
+    from skill import layer
+
+    overlay = {"name": "acme", "frontmatter": {"model": {"value": "opus", "reason": "r"}}}
+    assert [f["code"] for f in layer.lint(overlay, BASE)] == ["frontmatter-unsupported"]

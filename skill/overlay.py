@@ -62,6 +62,8 @@ EXTENSION_COLUMNS = ("key", "default", "meaning")
 RULE_ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+"
 #: The fields of one ``frontmatter:`` change.
 FRONTMATTER_KEYS = ("value", "reason", "origin")
+#: Frontmatter fields that hold a list of tools: they widen when they gain one.
+TOOL_LIST_FIELDS = ("tools", "allowed-tools", "allowed_tools")
 
 Finding = dict  # {"level", "code", "item", "message"}
 
@@ -98,9 +100,9 @@ def section_span(body: str, heading: str | None) -> tuple[int, int] | None:
     return (start, len(body)) if start is not None else None
 
 
-def rule_line(rule_id: str = RULE_ID, *, literal: bool = True) -> re.Pattern:
+def rule_line(rule_id: str, *, literal: bool = True) -> re.Pattern:
     """A line that opens with the bold rule ID (a list item, a numbered item or a paragraph).
-    *literal*: *rule_id* is one ID; ``False``: it is a pattern (the default, any ID)."""
+    *literal*: *rule_id* is one ID; ``False``: it is a pattern (:data:`RULE_ID`: any ID)."""
     rid = re.escape(rule_id) if literal else rule_id
     return re.compile(
         rf"^(?P<indent>[ \t]*)(?:[-*+][ \t]+|\d+[.)][ \t]+)?\*\*(?P<id>{rid})\*\*",
@@ -108,13 +110,20 @@ def rule_line(rule_id: str = RULE_ID, *, literal: bool = True) -> re.Pattern:
     )
 
 
+_FENCE = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", re.MULTILINE | re.DOTALL)
+
+
 def rule_ids(body: str) -> list[str]:
-    """Every rule ID a line of *body* opens with, in order (repeats kept).
+    """Every rule ID a line of *body* opens with, in order (repeats kept), outside fenced
+    code blocks (an example of a rule is not the rule).
 
     >>> rule_ids("- **TR-1** a\\n- **TR-2** b\\n**TR-1** again\\nnot **TR-3** here\\n")
     ['TR-1', 'TR-2', 'TR-1']
+    >>> rule_ids("```markdown\\n- **TR-1** example\\n```\\n- **TR-1** the rule\\n")
+    ['TR-1']
     """
-    return [m["id"] for m in rule_line(RULE_ID, literal=False).finditer(body)]
+    prose = _FENCE.sub("", body)
+    return [m["id"] for m in rule_line(RULE_ID, literal=False).finditer(prose)]
 
 
 def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
@@ -161,19 +170,32 @@ def locate(body: str, item: Mapping) -> tuple[int, int] | None:
     return (at, at + len(anchor["quote"])) if at >= 0 else None
 
 
-def _table_rows(body: str, heading: str) -> list[str] | None:
-    span = section_span(body, heading)
-    if span is None:
-        return None
-    return [ln for ln in body[span[0] : span[1]].splitlines() if ln.strip().startswith("|")]
-
-
 def _cells(line: str) -> list[str]:
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
 def _is_rule_row(cells: list[str]) -> bool:
-    return set("".join(cells)) <= set("-: ")
+    return len(cells) >= 2 and all(c and set(c) <= set("-: ") for c in cells)
+
+
+def _table_rows(body: str, heading: str) -> list[str] | None:
+    """The first table of the section under *heading* (its header, delimiter and body rows,
+    with or without leading pipes); ``[]`` when the section holds no table, ``None`` when
+    there is no such section. A table is found by its delimiter row (``|---|---|``), so a
+    prose line with a ``|`` in it is never read as a row."""
+    span = section_span(body, heading)
+    if span is None:
+        return None
+    lines = body[span[0] : span[1]].splitlines()
+    for i, line in enumerate(lines):
+        if i and "|" in line and _is_rule_row(_cells(line)) and "|" in lines[i - 1]:
+            rows = [lines[i - 1], line]
+            for nxt in lines[i + 1 :]:
+                if "|" not in nxt or not nxt.strip():
+                    break
+                rows.append(nxt)
+            return rows
+    return []
 
 
 def extension_points(
@@ -186,9 +208,9 @@ def extension_points(
     'Mo'
     """
     out = {}
-    for line in _table_rows(body, heading) or []:
+    for line in (_table_rows(body, heading) or [])[2:]:
         cells = _cells(line)
-        if len(cells) < 2 or set(cells[0]) <= set("-: ") or cells[0].lower() == "key":
+        if len(cells) < 2:
             continue
         out[cells[0].strip("`")] = {
             "default": cells[1],
@@ -199,41 +221,43 @@ def extension_points(
 
 
 def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[str]:
-    """What breaks the conventions a layer addresses a base by: a rule ID used twice, and an
-    ``## Extension points`` table without the ``key | default | meaning`` shape. Empty for a
-    body that declares neither.
+    """What breaks the conventions a layer addresses a core by, in a skill that is one: a
+    skill whose ``## Extension points`` section holds a table. There, a rule ID must open
+    one line only, and the table must have the ``key | default | meaning`` shape. Any
+    other skill (no such section, or a section with no table) is not checked.
 
-    >>> convention_problems("- **TR-1** a\\n- **TR-1** b\\n")
+    >>> ext = "## Extension points\\n\\n| key | default | meaning |\\n|---|---|---|\\n"
+    >>> convention_problems(ext + "| `wk` | Mo | week |\\n\\n- **TR-1** a\\n- **TR-1** b\\n")
     ['rule ID TR-1 opens 2 lines: a layer addresses a rule by a unique ID']
-    >>> convention_problems("## Extension points\\n\\n| key | value |\\n|---|---|\\n| a | b |\\n")[0]
+    >>> convention_problems("## Extension points\\n\\n| key | value |\\n|---|---|\\n| `a` | b |\\n")[0]
     "the Extension points table's header is ['key', 'value'], not key | default | meaning"
+    >>> convention_problems("1. **COVID-19** a\\n2. **COVID-19** b\\n")
+    []
     """
-    problems = []
+    rows = _table_rows(body, heading)
+    if not rows:
+        return []
     seen: dict[str, int] = {}
     for rid in rule_ids(body):
         seen[rid] = seen.get(rid, 0) + 1
-    problems += [
+    problems = [
         f"rule ID {rid} opens {n} lines: a layer addresses a rule by a unique ID"
         for rid, n in seen.items()
         if n > 1
     ]
-    rows = _table_rows(body, heading)
-    if rows is None:
-        return problems
-    if not rows:
-        return problems + [f"the {heading} section holds no table"]
     header = [c.lower() for c in _cells(rows[0])]
     if tuple(header) != EXTENSION_COLUMNS:
         problems.append(
             f"the {heading} table's header is {header}, not {' | '.join(EXTENSION_COLUMNS)}"
         )
     keys: set[str] = set()
-    for line in rows[1:]:
+    for line in rows[2:]:
         cells = _cells(line)
-        if _is_rule_row(cells):
-            continue
         if len(cells) != len(EXTENSION_COLUMNS):
-            problems.append(f"the {heading} row {line.strip()!r} has {len(cells)} cells, not 3")
+            problems.append(
+                f"the {heading} row {line.strip()!r} has {len(cells)} cells, "
+                f"not {len(EXTENSION_COLUMNS)}"
+            )
             continue
         if not re.fullmatch(r"`[^`\s]+`", cells[0]):
             problems.append(f"the {heading} key {cells[0]!r} is not one word in backticks")
@@ -261,7 +285,7 @@ def widens(field: str, base_value: Any, new_value: Any) -> bool:
     """Whether changing *field* from *base_value* to *new_value* lets the result do more:
     a list of tools (comma-separated or a list) widens when it gains one; any other field
     whenever it changes."""
-    if field in ("tools", "allowed-tools", "allowed_tools"):
+    if field in TOOL_LIST_FIELDS:
         return bool(_tool_set(new_value) - _tool_set(base_value))
     return new_value != base_value
 
