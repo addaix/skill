@@ -117,6 +117,34 @@ _FENCE_OPEN = re.compile(
 )
 #: A closing fence: any indentation, no list marker, nothing after it but spaces.
 _FENCE_CLOSE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})[ \t]*$")
+_QUOTE = re.compile(r"^[ \t]*>[ \t]?")
+
+
+def _fence_end(lines: Sequence[str], i: int) -> int | None:
+    """The index of the line that closes the fence opened on line *i*, or ``None`` when
+    the fence's container (its list item, its indented block, its quote) ends first."""
+    quoted = bool(_QUOTE.match(lines[i]))
+    opener = _QUOTE.sub("", lines[i], count=1) if quoted else lines[i]
+    m = _FENCE_OPEN.match(opener)
+    fence = m["fence"]
+    # a fence at the margin (up to three spaces, no marker) lives until it closes; one in
+    # a list item or indented further lives while the lines stay indented that far
+    col = m.start("fence")
+    floor = 0 if col <= 3 and opener[:col].strip() == "" else col
+    for j in range(i + 1, len(lines)):
+        line = lines[j]
+        if quoted:
+            if not _QUOTE.match(line):
+                return None
+            line = _QUOTE.sub("", line, count=1)
+        if not line.strip():
+            continue
+        close = _FENCE_CLOSE.match(line)
+        if close and close["fence"][0] == fence[0] and len(close["fence"]) >= len(fence):
+            return j
+        if len(line) - len(line.lstrip(" \t")) < floor:
+            return None
+    return None
 
 
 def fenced_lines(lines: Sequence[str]) -> set[int]:
@@ -124,10 +152,9 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
 
     As CommonMark: a fence closes on the same character, at least as long, with nothing
     after it but spaces; a backtick fence's info string holds no backtick, so
-    ```` ```x``` ```` on one line opens nothing. A fence opened on a list item's line, in a
-    quote or indented any depth is a fence too. Unlike CommonMark, a fence that never
-    closes hides nothing (it may end with its list item; an indented code block may show a
-    lone fence), so a stray fence line never hides the table or rules after it.
+    ```` ```x``` ```` on one line opens nothing. A fence opened on a list item's line,
+    indented, or in a quote ends with its container. Unlike CommonMark, a fence that never
+    closes hides nothing, so a stray fence line never hides the table or rules after it.
 
     >>> sorted(fenced_lines(["a", "```py", "b", "```", "c"]))
     [1, 2, 3]
@@ -139,36 +166,24 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
     []
     >>> sorted(fenced_lines(["- ```md", "  x", "  ```", "y"]))
     [0, 1, 2]
-    >>> sorted(fenced_lines(["    ```python", "y"]))
+    >>> sorted(fenced_lines(["    ```python", "y", "```"]))
     []
+    >>> sorted(fenced_lines(["> ```md", "> x", "> ```", "y"]))
+    [0, 1, 2]
     """
-    n = len(lines)
-    closes = [_FENCE_CLOSE.match(line) for line in lines]
-    # longest closing fence of each character at index i or after
-    later = {c: [0] * (n + 1) for c in "`~"}
-    for i in range(n - 1, -1, -1):
-        for c in "`~":
-            later[c][i] = later[c][i + 1]
-        m = closes[i]
-        if m:
-            c = m["fence"][0]
-            later[c][i] = max(later[c][i], len(m["fence"]))
     inside: set[int] = set()
-    fence = ""
-    for i, line in enumerate(lines):
-        if fence:
-            inside.add(i)
-            m = closes[i]
-            if m and m["fence"][0] == fence[0] and len(m["fence"]) >= len(fence):
-                fence = ""
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = _FENCE_OPEN.match(_QUOTE.sub("", line, count=1))
+        end = None
+        if m and not (m["fence"][0] == "`" and "`" in m["info"]):
+            end = _fence_end(lines, i)
+        if end is None:
+            i += 1
             continue
-        m = _FENCE_OPEN.match(line)
-        if not m or (m["fence"][0] == "`" and "`" in m["info"]):
-            continue
-        if later[m["fence"][0]][i + 1] < len(m["fence"]):
-            continue  # never closed
-        fence = m["fence"]
-        inside.add(i)
+        inside.update(range(i, end + 1))
+        i = end + 1
     return inside
 
 
@@ -181,7 +196,7 @@ def rule_ids(body: str) -> list[str]:
     >>> rule_ids("```markdown\\n- **TR-1** example\\n```\\n- **TR-1** the rule\\n")
     ['TR-1']
     """
-    lines = body.splitlines()
+    lines = [ln.rstrip("\r") for ln in _lines(body)]
     skip = fenced_lines(lines)
     pattern = rule_line(RULE_ID, literal=False)
     return [
@@ -261,13 +276,30 @@ def _is_rule_row(cells: list[str]) -> bool:
     return len(cells) >= 2 and all(c and set(c) <= set("-: ") for c in cells)
 
 
+def _lines(text: str, *, keepends: bool = False) -> list[str]:
+    """*text*'s lines, split on line feeds only (a form feed or a line separator inside a
+    row is part of it, as a markdown renderer reads it).
+
+    >>> _lines("a\\x0cb\\nc\\n"), _lines("a\\nb", keepends=True)
+    (['a\\x0cb', 'c'], ['a\\n', 'b'])
+    """
+    parts = text.split("\n")
+    if parts and parts[-1] == "":
+        parts.pop()
+        if keepends:
+            return [p + "\n" for p in parts]
+    if keepends:
+        return [p + "\n" for p in parts[:-1]] + parts[-1:]
+    return parts
+
+
 def _section_lines(body: str, heading: str) -> list[str] | None:
     """The lines of the section under *heading* outside fenced code blocks (an example
     table is not the table); ``None`` when there is no such section."""
     span = section_span(body, heading)
     if span is None:
         return None
-    lines = body[span[0] : span[1]].splitlines()
+    lines = [ln.rstrip("\r") for ln in _lines(body[span[0] : span[1]])]
     skip = fenced_lines(lines)
     return [ln for i, ln in enumerate(lines) if i not in skip]
 
@@ -338,10 +370,11 @@ def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[
     tables = _tables(body, heading)
     if tables is None:
         return []
+    in_tables = {ln for t in tables for ln in t}
     stray = [
         ln
         for ln in _section_lines(body, heading) or []
-        if ln.lstrip().startswith("|") and not any(ln in t for t in tables)
+        if ln.lstrip().startswith("|") and ln not in in_tables
     ]
     stray_problem = (
         [
@@ -549,38 +582,39 @@ def bold_id_item(item: Mapping) -> str:
 def set_values(
     body: str, values: Mapping, *, set_by: str = "this layer", heading: str = EXTENSION_HEADING
 ) -> str:
-    """*body* with the extension points' values set in their table rows."""
+    """*body* with the extension points' values set in their table rows: each row's own
+    line in the section, outside fenced code blocks (never an example of it), with only its
+    second cell replaced and every other byte of the row kept, between single outer pipes."""
     points = extension_points(body, heading=heading)
-    for key, value in values.items():
-        if key not in points:
-            continue
-        cell = f" {value} *(set by {set_by}; core default: {points[key]['default']})* "
-        body = _replace_row(body, points[key]["row"], cell, heading=heading)
-    return body
-
-
-def _replace_row(body: str, row: str, cell: str, *, heading: str) -> str:
-    """*body* with the second cell of *row* replaced by *cell*: the row's own line in the
-    section under *heading*, outside fenced code blocks (never an example of it), every
-    other byte of the row kept, written between single outer pipes."""
+    cells = {
+        points[key]["row"]: (
+            f" {value} *(set by {set_by}; core default: {points[key]['default']})* "
+        )
+        for key, value in values.items()
+        if key in points
+    }
     span = section_span(body, heading)
-    if span is None:
+    if not cells or span is None:
         return body
-    lines = body[span[0] : span[1]].splitlines(keepends=True)
-    skip = fenced_lines([ln.rstrip("\r\n") for ln in lines])
-    offset = span[0]
-    for i, line in enumerate(lines):
-        text = line.rstrip("\r\n")
-        if i not in skip and text == row:
-            inner = text.strip().strip("|")
-            pipes = [m.start() for m in re.finditer(r"(?<!\\)\|", inner)]
-            if not pipes:
-                return body
-            end = pipes[1] if len(pipes) > 1 else len(inner)
-            new = "|" + inner[: pipes[0] + 1] + cell + inner[end:] + "|"
-            return body[:offset] + new + line[len(text) :] + body[offset + len(line) :]
-        offset += len(line)
-    return body
+    lines = _lines(body[span[0] : span[1]], keepends=True)
+    texts = [ln.rstrip("\n").rstrip("\r") for ln in lines]
+    skip = fenced_lines(texts)
+    out = []
+    for i, (line, text) in enumerate(zip(lines, texts)):
+        if i not in skip and text in cells:
+            line = _with_cell(text, cells.pop(text)) + line[len(text) :]
+        out.append(line)
+    return body[: span[0]] + "".join(out) + body[span[1] :]
+
+
+def _with_cell(row: str, cell: str) -> str:
+    """*row* with its second cell replaced by *cell*, between single outer pipes."""
+    inner = row.strip().strip("|")
+    pipes = [m.start() for m in re.finditer(r"(?<!\\)\|", inner)]
+    if not pipes:
+        return row
+    end = pipes[1] if len(pipes) > 1 else len(inner)
+    return "|" + inner[: pipes[0] + 1] + cell + inner[end:] + "|"
 
 
 def apply(

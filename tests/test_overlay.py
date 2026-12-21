@@ -233,3 +233,23 @@ def test_a_two_cell_row_is_set():
     core = "## Extension points\n\n| key | default |\n|---|---|\n| `wk` | Mo |\n"
     out = ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
     assert "| `wk` | Sa *(set by n; core default: Mo)* |\n" in out
+
+
+
+@pytest.mark.parametrize(
+    "stray",
+    ["- ``` opens a fence\n", "    ```python\n", "> ```md\n> | x |\n"],
+)
+def test_a_stray_opener_never_hides_the_table_before_a_real_fence(stray):
+    core = (
+        "## Extension points\n\n" + stray + "\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n\n```yaml\nset: {wk: Sa}\n```\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+    assert "Sa *(set by n" in ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
+
+
+def test_a_row_ending_in_a_form_feed_is_set():
+    core = "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | w |\x0c\n| `tz` | UTC | z |\n"
+    out = ov.apply(core, {"name": "n", "set": {"wk": "Sa", "tz": "CET"}})
+    assert "Sa *(set by n" in out and "CET *(set by n" in out
