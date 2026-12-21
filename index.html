@@ -93,6 +93,7 @@
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.create.html">skill.create</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.install.html">skill.install</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.layer.html">skill.layer</a></li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.overlay.html">skill.overlay</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.placement.html">skill.placement</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.profiles.html">skill.profiles</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.registry.html">skill.registry</a></li>
@@ -193,7 +194,8 @@ skills directory.</p>
 </span><span id="line-2"><span class="n">skill</span> <span class="n">layer</span><span class="o">-</span><span class="n">check</span> <span class="n">acme</span><span class="o">-</span><span class="n">dates</span><span class="o">/</span>     <span class="c1"># current | stale | broken | hand-edited | unrendered</span>
 </span></code></pre></div>
 </div>
-<p>The core addresses its variation points by key: an <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Extension</span> <span class="pre">points</span></code> table (key, default, meaning) and rule IDs (a rule line starting <code class="docutils literal notranslate"><span class="pre">**DC-2**</span></code>). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a <code class="docutils literal notranslate"><span class="pre">class:</span> <span class="pre">mechanic</span></code> item not sent upstream (<code class="docutils literal notranslate"><span class="pre">forwarded</span></code>). See <code class="docutils literal notranslate"><span class="pre">skill.layer</span></code>.</p>
+<p>The core addresses its variation points by key: an <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Extension</span> <span class="pre">points</span></code> table (key, default, meaning) and rule IDs (a rule line starting <code class="docutils literal notranslate"><span class="pre">**DC-2**</span></code>). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a <code class="docutils literal notranslate"><span class="pre">class:</span> <span class="pre">mechanic</span></code> item not sent upstream (<code class="docutils literal notranslate"><span class="pre">forwarded</span></code>). <code class="docutils literal notranslate"><span class="pre">skill</span> <span class="pre">validate</span></code> checks, in a skill whose <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Extension</span> <span class="pre">points</span></code> section holds a table (a layer core), that rule IDs are unique outside code fences and that the table has the key | default | meaning shape; other skills are not checked. The SKILL.md host does not apply a <code class="docutils literal notranslate"><span class="pre">frontmatter:</span></code> block, and its lint says so. See <code class="docutils literal notranslate"><span class="pre">skill.layer</span></code>.</p>
+<p>The engine itself is host-agnostic, in <code class="docutils literal notranslate"><span class="pre">skill.overlay</span></code>, so another renderer with the same base-plus-overlay design (a role agent rendered from a base and a project’s overlay, say) can build on <code class="docutils literal notranslate"><span class="pre">apply</span></code>, <code class="docutils literal notranslate"><span class="pre">lint</span></code>, <code class="docutils literal notranslate"><span class="pre">apply_frontmatter</span></code> and <code class="docutils literal notranslate"><span class="pre">stamp</span></code>. It is not yet a drop-in replacement for an existing renderer’s own copy: lint codes, override whitespace and a versioned marker still differ (#60). Its own parts go in as keyword arguments: <code class="docutils literal notranslate"><span class="pre">additions_heading</span></code>, <code class="docutils literal notranslate"><span class="pre">item_format</span></code>, <code class="docutils literal notranslate"><span class="pre">limits</span></code> (<code class="docutils literal notranslate"><span class="pre">max_active_items</span></code>, <code class="docutils literal notranslate"><span class="pre">widening_fields</span></code>: a <code class="docutils literal notranslate"><span class="pre">frontmatter:</span></code> change that widens one of them is held until it carries <code class="docutils literal notranslate"><span class="pre">approved_by</span></code>) and the <code class="docutils literal notranslate"><span class="pre">marker</span></code> of its GENERATED line.</p>
 </section>
 <section id="cli">
 <h3>CLI<a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#cli" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#cli'">¶</a></h3>
@@ -338,7 +340,7 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 
 </section>
 </section>
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-19 12:01 UTC from <a href="https://github.com/addaix/skill/commit/21c03b445585f28b094d0b4b7c4c3b3ec652389d">21c03b4</a> (master) · skill 0.1.37 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-21 18:33 UTC from <a href="https://github.com/addaix/skill/commit/fbbd1a2a68a196f44cbf00f0a4af479eef2cba5e">fbbd1a2</a> (master) · skill 0.1.38 · <a href="about-this-build.html">about this build</a></p>
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
@@ -368,7 +370,7 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 </div>
 </footer>
 </div>
-<script src="_static/documentation_options.js?v=b8ecee75"></script>
+<script src="_static/documentation_options.js?v=50f64db7"></script>
 <script src="_static/doctools.js?v=fd6eb6e6"></script>
 <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="_static/clipboard.min.js?v=a7894cd8"></script>

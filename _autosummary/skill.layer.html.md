@@ -80,24 +80,25 @@ instead of living on as a local patch: [`check()`](#skill.layer.check) lists the
 
 | [`RESOURCE_DIRS`](#skill.layer.RESOURCE_DIRS)   | The folders of a core copied beside the rendered SKILL.md.   |
 |------------------------------------------------------------------|--------------------------------------------------------------|
+| [`MARKER`](#skill.layer.MARKER)          | The name in this host's GENERATED line.                      |
 
 ### Functions
 
-| [`apply_overlay`](#skill.layer.apply_overlay)(core_body, overlay)               | The core body with the overlay's values set and its items applied.                  |
-|--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------|
-| [`check`](#skill.layer.check)(skill_dir, \*[, search_dirs])             | Is the rendered skill current? `{status, reasons, findings, upstream}`.             |
-| [`core_fingerprint`](#skill.layer.core_fingerprint)(core_dir)                      | A short hash of the core's SKILL.md and resources: changes when the core changes.   |
-| [`default_core_dirs`](#skill.layer.default_core_dirs)([project])                    | Where a core named by bare name is looked up, in order.                             |
-| [`extension_points`](#skill.layer.extension_points)(body)                          | The core's declared extension points: `{key: {"default", "meaning", "row"}}`.       |
-| [`file_status`](#skill.layer.file_status)(path)                               | `missing`, `generated` (hash matches), `hand-edited` or `foreign` (no stamp).       |
-| [`find_core`](#skill.layer.find_core)(ref, \*[, search_dirs, relative_to])  | The folder of the core skill `ref`: a path, or a name looked up in search dirs.     |
-| [`lint`](#skill.layer.lint)(overlay, core_body)                        | Problems of an overlay against its core: each `{level, code, item, message}`.       |
-| [`load_overlay`](#skill.layer.load_overlay)(path)                              | The overlay mapping from `overlay.yaml` (or a skill folder holding one).            |
-| [`locate`](#skill.layer.locate)(body, item)                              | Span an override or remove item acts on: by `rule` ID, or by `anchor` quote.        |
-| [`render`](#skill.layer.render)(overlay, core_dir)                       | The rendered `SKILL.md` text (stamped) for `overlay` over the core in `core_dir`.   |
-| [`render_skill`](#skill.layer.render_skill)(skill_dir, \*[, search_dirs, ...]) | Render `skill_dir/SKILL.md` from its `overlay.yaml` and the core.                   |
-| [`rule_span`](#skill.layer.rule_span)(body, rule_id)                        | Span of the rule whose line starts `**<rule_id>**`, through its continuation lines. |
-| [`section_span`](#skill.layer.section_span)(body, heading)                     | Character span of the section under `heading` (to the next heading of its level).   |
+| [`apply_overlay`](#skill.layer.apply_overlay)(core_body, overlay)               | The core body with the overlay's values set and its items applied ([`skill.overlay.apply()`](skill.overlay.html.md#skill.overlay.apply)).   |
+|--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`check`](#skill.layer.check)(skill_dir, \*[, search_dirs])             | Is the rendered skill current? `{status, reasons, findings, upstream}`.                                                                                           |
+| [`core_fingerprint`](#skill.layer.core_fingerprint)(core_dir)                      | A short hash of the core's SKILL.md and resources: changes when the core changes.                                                                                 |
+| [`default_core_dirs`](#skill.layer.default_core_dirs)([project])                    | Where a core named by bare name is looked up, in order.                                                                                                           |
+| [`file_status`](#skill.layer.file_status)(path)                               | `missing`, `generated` (hash matches), `hand-edited` or `foreign` (no stamp).                                                                                     |
+| [`find_core`](#skill.layer.find_core)(ref, \*[, search_dirs, relative_to])  | The folder of the core skill `ref`: a path, or a name looked up in search dirs.                                                                                   |
+| [`lint`](#skill.layer.lint)(overlay, core_body)                        | Problems of an overlay against its core: each `{level, code, item, message}`.                                                                                     |
+| [`load_overlay`](#skill.layer.load_overlay)(path)                              | The overlay mapping from `overlay.yaml` (or a skill folder holding one).                                                                                          |
+| [`render`](#skill.layer.render)(overlay, core_dir)                       | The rendered `SKILL.md` text (stamped) for `overlay` over the core in `core_dir`.                                                                                 |
+| [`render_skill`](#skill.layer.render_skill)(skill_dir, \*[, search_dirs, ...]) | Render `skill_dir/SKILL.md` from its `overlay.yaml` and the core.                                                                                                 |
+
+### skill.layer.MARKER *= 'skill layer'*
+
+The name in this host’s GENERATED line.
 
 ### skill.layer.RESOURCE_DIRS *= ('references', 'scripts', 'assets')*
 
@@ -105,7 +106,8 @@ The folders of a core copied beside the rendered SKILL.md.
 
 ### skill.layer.apply_overlay(core_body, overlay)
 
-The core body with the overlay’s values set and its items applied.
+The core body with the overlay’s values set and its items applied
+([`skill.overlay.apply()`](skill.overlay.html.md#skill.overlay.apply)).
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -140,19 +142,6 @@ Claude Code home’s `skills` (`claude_homes()`: `~/.claude`, `~/.claude-*`,
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
 
-### skill.layer.extension_points(body)
-
-The core’s declared extension points: `{key: {"default", "meaning", "row"}}`.
-
-```pycon
->>> b = "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
->>> extension_points(b)["wk"]["default"]
-'Mo'
-```
-
-* **Return type:**
-  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Any`](https://docs.python.org/3/library/typing.html#typing.Any)]]
-
 ### skill.layer.file_status(path)
 
 `missing`, `generated` (hash matches), `hand-edited` or `foreign` (no stamp).
@@ -175,6 +164,8 @@ Problems of an overlay against its core: each `{level, code, item, message}`.
 
 `error` stops a render (an unknown key, a missing target, no reason); `warning`
 does not (an anchor by quote instead of by rule ID, a mechanic not sent upstream).
+The engine is [`skill.overlay.lint()`](skill.overlay.html.md#skill.overlay.lint). This host renders no `frontmatter:`
+block (the core’s tool list is never widened), so an overlay with one is refused.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
@@ -185,13 +176,6 @@ The overlay mapping from `overlay.yaml` (or a skill folder holding one).
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
-
-### skill.layer.locate(body, item)
-
-Span an override or remove item acts on: by `rule` ID, or by `anchor` quote.
-
-* **Return type:**
-  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`int`](https://docs.python.org/3/builtins/functions.html#int), [`int`](https://docs.python.org/3/builtins/functions.html#int)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
 
 ### skill.layer.render(overlay, core_dir)
 
@@ -209,30 +193,3 @@ SKILL.md was edited by hand (unless `force`). Returns `{status, path, findings}`
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
-
-### skill.layer.rule_span(body, rule_id)
-
-Span of the rule whose line starts `**<rule_id>**`, through its continuation lines.
-
-```pycon
->>> b = "- **TR-1** one\n  more\n- **TR-2** two\n"
->>> s = rule_span(b, "TR-1"); b[s[0]:s[1]]
-'- **TR-1** one\n  more\n'
->>> rule_span(b, "TR-9") is None
-True
-```
-
-* **Return type:**
-  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`int`](https://docs.python.org/3/builtins/functions.html#int), [`int`](https://docs.python.org/3/builtins/functions.html#int)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)
-
-### skill.layer.section_span(body, heading)
-
-Character span of the section under `heading` (to the next heading of its level).
-
-```pycon
->>> section_span("# A\n## B\nx\n## C\ny\n", "B")
-(9, 11)
-```
-
-* **Return type:**
-  [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`int`](https://docs.python.org/3/builtins/functions.html#int), [`int`](https://docs.python.org/3/builtins/functions.html#int)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)

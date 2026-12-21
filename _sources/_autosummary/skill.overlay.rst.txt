@@ -1,0 +1,42 @@
+skill.overlay
+=============
+
+.. automodule:: skill.overlay
+
+   
+   .. rubric:: Module Attributes
+
+   .. autosummary::
+   
+      EXTENSION_COLUMNS
+      RULE_ID
+      FRONTMATTER_KEYS
+      TOOL_LIST_FIELDS
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      active
+      apply
+      apply_frontmatter
+      bold_id_item
+      convention_problems
+      errors
+      extension_points
+      fenced_lines
+      file_status
+      heading_level
+      lint
+      locate
+      mark_pattern
+      rule_ids
+      rule_line
+      rule_span
+      section_span
+      set_values
+      sha256_text
+      stamp
+      unstamp
+      widens
+   

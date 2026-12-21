@@ -9,6 +9,7 @@ skill.layer
    .. autosummary::
    
       RESOURCE_DIRS
+      MARKER
    
    .. rubric:: Functions
 
@@ -18,14 +19,10 @@ skill.layer
       check
       core_fingerprint
       default_core_dirs
-      extension_points
       file_status
       find_core
       lint
       load_overlay
-      locate
       render
       render_skill
-      rule_span
-      section_span
    

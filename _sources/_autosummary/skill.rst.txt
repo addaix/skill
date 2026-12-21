@@ -28,6 +28,7 @@
    create
    install
    layer
+   overlay
    placement
    profiles
    registry

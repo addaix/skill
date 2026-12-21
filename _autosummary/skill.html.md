@@ -79,6 +79,7 @@ True
 | [`create`](skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally.                                                 |
 | [`install`](skill.install.html.md#skill.install)(key, \*[, agent_targets, scope, ...])    | Install a skill into one or more agent target directories.                               |
 | [`layer`](skill.layer.html.md#module-skill.layer)                                       | Layer a specialisation over a core skill: core + keyed overlay -> one rendered SKILL.md. |
+| [`overlay`](skill.overlay.html.md#module-skill.overlay)                                   | The overlay engine: a markdown base plus a keyed overlay, applied and linted.            |
 | [`placement`](skill.placement.html.md#module-skill.placement)                               | Detect a repository's skill placement method, and move it to another one.                |
 | [`profiles`](skill.profiles.html.md#module-skill.profiles)                                 | Per-host validation profiles for SKILL.md, and a YAML-safety check.                      |
 | [`registry`](skill.registry.html.md#module-skill.registry)                                 | Generic plugin registry with entry point discovery.                                      |
