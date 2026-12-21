@@ -1,5 +1,7 @@
 """The host-agnostic overlay engine (skill.overlay): the parts a second host passes in."""
 
+import pytest
+
 from skill import overlay as ov
 from skill.create import validate
 
@@ -120,3 +122,53 @@ def test_the_layer_host_refuses_a_frontmatter_block():
 
     overlay = {"name": "acme", "frontmatter": {"model": {"value": "opus", "reason": "r"}}}
     assert [f["code"] for f in layer.lint(overlay, BASE)] == ["frontmatter-unsupported"]
+
+
+def test_every_table_of_the_section_is_read():
+    core = (
+        "## Extension points\n\n### Dates\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n\n### Places\n\n| key | default | meaning |\n"
+        "|:---|:---:|---:|\n| `tz` | UTC | time zone |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk", "tz"}
+    assert ov.lint({"set": {"tz": "CET"}}, core) == []
+    assert ov.convention_problems(core) == []
+
+
+def test_a_fenced_example_table_is_not_the_table():
+    core = (
+        "## Extension points\n\n```markdown\n| key | default | meaning |\n|---|---|---|\n"
+        "| `ex` | 1 | example |\n```\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+
+
+def test_a_pipe_inside_code_or_escaped_is_inside_its_cell():
+    core = (
+        "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `sep` | `a|b` | one of a \\| b |\n"
+    )
+    assert ov.convention_problems(core) == []
+    assert ov.extension_points(core)["sep"]["default"] == "`a|b`"
+
+
+def test_rows_without_a_table_are_named():
+    core = (
+        "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n\n| `tz` | UTC | time zone |\n"
+    )
+    assert any("in no table" in p for p in ov.convention_problems(core))
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "````\n```\n- **TR-1** x\n```\n````\n",
+        "```\n- **TR-1** x\n",
+        "~~~\n- **TR-1** x\n~~~\n",
+    ],
+)
+def test_rule_ids_skip_every_fence_shape(fence):
+    assert ov.rule_ids(fence + "- **TR-1** the rule\n") in (["TR-1"], [])
+    assert ov.rule_ids("- **TR-1** the rule\n" + fence) == ["TR-1"]

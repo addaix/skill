@@ -48,7 +48,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -110,7 +110,43 @@ def rule_line(rule_id: str, *, literal: bool = True) -> re.Pattern:
     )
 
 
-_FENCE = re.compile(r"^[ \t]*(```|~~~).*?^[ \t]*\1[^\n]*$", re.MULTILINE | re.DOTALL)
+_FENCE_OPEN = re.compile(r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>.*)$")
+
+
+def fenced_lines(lines: Sequence[str]) -> set[int]:
+    """The indices of *lines* inside a fenced code block, its fence lines included
+    (CommonMark: a fence closes on the same character, at least as long, with nothing
+    after it but spaces; an unclosed fence runs to the end; a backtick fence's info string
+    holds no backtick, so ```` ```x``` ```` on one line opens nothing).
+
+    >>> sorted(fenced_lines(["a", "```py", "b", "```", "c"]))
+    [1, 2, 3]
+    >>> sorted(fenced_lines(["````", "```", "x", "```", "````", "y"]))
+    [0, 1, 2, 3, 4]
+    >>> sorted(fenced_lines(["```x```", "y"]))
+    []
+    >>> sorted(fenced_lines(["~~~", "z"]))
+    [0, 1]
+    """
+    inside: set[int] = set()
+    fence = ""
+    for i, line in enumerate(lines):
+        if fence:
+            inside.add(i)
+            m = _FENCE_OPEN.match(line)
+            if (
+                m
+                and m["fence"][0] == fence[0]
+                and len(m["fence"]) >= len(fence)
+                and not m["info"].strip()
+            ):
+                fence = ""
+            continue
+        m = _FENCE_OPEN.match(line)
+        if m and not (m["fence"][0] == "`" and "`" in m["info"]):
+            fence = m["fence"]
+            inside.add(i)
+    return inside
 
 
 def rule_ids(body: str) -> list[str]:
@@ -122,8 +158,16 @@ def rule_ids(body: str) -> list[str]:
     >>> rule_ids("```markdown\\n- **TR-1** example\\n```\\n- **TR-1** the rule\\n")
     ['TR-1']
     """
-    prose = _FENCE.sub("", body)
-    return [m["id"] for m in rule_line(RULE_ID, literal=False).finditer(prose)]
+    lines = body.splitlines()
+    skip = fenced_lines(lines)
+    pattern = rule_line(RULE_ID, literal=False)
+    return [
+        m["id"]
+        for i, line in enumerate(lines)
+        if i not in skip
+        for m in [pattern.match(line)]
+        if m
+    ]
 
 
 def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
@@ -171,31 +215,75 @@ def locate(body: str, item: Mapping) -> tuple[int, int] | None:
 
 
 def _cells(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
+    r"""A table row's cells: split on the pipes that are not escaped (``\|``) and not inside
+    a code span.
+
+    >>> _cells("| `a|b` | x \\| y | z |")
+    ['`a|b`', 'x \\| y', 'z']
+    """
+    row = line.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    cells, cur, code, i = [], [], False, 0
+    while i < len(row):
+        ch = row[i]
+        if ch == "\\" and i + 1 < len(row):
+            cur.append(row[i : i + 2])
+            i += 2
+            continue
+        if ch == "`":
+            code = not code
+        if ch == "|" and not code:
+            cells.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    if "".join(cur).strip():
+        cells.append("".join(cur).strip())
+    return cells
 
 
 def _is_rule_row(cells: list[str]) -> bool:
     return len(cells) >= 2 and all(c and set(c) <= set("-: ") for c in cells)
 
 
-def _table_rows(body: str, heading: str) -> list[str] | None:
-    """The first table of the section under *heading* (its header, delimiter and body rows,
-    with or without leading pipes); ``[]`` when the section holds no table, ``None`` when
-    there is no such section. A table is found by its delimiter row (``|---|---|``), so a
-    prose line with a ``|`` in it is never read as a row."""
+def _section_lines(body: str, heading: str) -> list[str] | None:
+    """The lines of the section under *heading* outside fenced code blocks (an example
+    table is not the table); ``None`` when there is no such section."""
     span = section_span(body, heading)
     if span is None:
         return None
     lines = body[span[0] : span[1]].splitlines()
-    for i, line in enumerate(lines):
-        if i and "|" in line and _is_rule_row(_cells(line)) and "|" in lines[i - 1]:
+    skip = fenced_lines(lines)
+    return [ln for i, ln in enumerate(lines) if i not in skip]
+
+
+def _tables(body: str, heading: str) -> list[list[str]] | None:
+    """Every table of the section under *heading* (subsections included), each as its
+    header, delimiter and body rows, with or without leading pipes; ``[]`` when the section
+    holds none, ``None`` when there is no such section. A table is found by its delimiter
+    row (``|---|---|``), so a prose line with a ``|`` in it is never read as a row.
+
+    >>> b = "## E\\n\\n| k | v |\\n|---|---|\\n| a | 1 |\\n\\n### F\\n\\nk | v\\n--|--\\nb | 2\\n"
+    >>> [t[2] for t in _tables(b, "E")]
+    ['| a | 1 |', 'b | 2']
+    """
+    lines = _section_lines(body, heading)
+    if lines is None:
+        return None
+    tables, i = [], 1
+    while i < len(lines):
+        line = lines[i]
+        if "|" in line and _is_rule_row(_cells(line)) and "|" in lines[i - 1]:
             rows = [lines[i - 1], line]
-            for nxt in lines[i + 1 :]:
-                if "|" not in nxt or not nxt.strip():
-                    break
-                rows.append(nxt)
-            return rows
-    return []
+            i += 1
+            while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                rows.append(lines[i])
+                i += 1
+            tables.append(rows)
+        i += 1
+    return tables
 
 
 def extension_points(
@@ -208,7 +296,7 @@ def extension_points(
     'Mo'
     """
     out = {}
-    for line in (_table_rows(body, heading) or [])[2:]:
+    for line in (row for t in _tables(body, heading) or [] for row in t[2:]):
         cells = _cells(line)
         if len(cells) < 2:
             continue
@@ -234,8 +322,8 @@ def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[
     >>> convention_problems("1. **COVID-19** a\\n2. **COVID-19** b\\n")
     []
     """
-    rows = _table_rows(body, heading)
-    if not rows:
+    tables = _tables(body, heading)
+    if not tables:
         return []
     seen: dict[str, int] = {}
     for rid in rule_ids(body):
@@ -245,13 +333,25 @@ def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[
         for rid, n in seen.items()
         if n > 1
     ]
-    header = [c.lower() for c in _cells(rows[0])]
-    if tuple(header) != EXTENSION_COLUMNS:
+    for rows in tables:
+        header = [c.lower() for c in _cells(rows[0])]
+        if tuple(header) != EXTENSION_COLUMNS:
+            problems.append(
+                f"the {heading} table's header is {header}, "
+                f"not {' | '.join(EXTENSION_COLUMNS)}"
+            )
+    stray = [
+        ln
+        for ln in _section_lines(body, heading) or []
+        if ln.lstrip().startswith("|") and not any(ln in t for t in tables)
+    ]
+    if stray:
         problems.append(
-            f"the {heading} table's header is {header}, not {' | '.join(EXTENSION_COLUMNS)}"
+            f"the {heading} line {stray[0].strip()!r} looks like a table row but is in no "
+            "table (a header and a |---| delimiter row, with no blank line between rows)"
         )
     keys: set[str] = set()
-    for line in rows[2:]:
+    for line in (row for t in tables for row in t[2:]):
         cells = _cells(line)
         if len(cells) != len(EXTENSION_COLUMNS):
             problems.append(
