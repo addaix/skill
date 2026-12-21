@@ -1,0 +1,736 @@
+"""The overlay engine: a markdown base plus a keyed overlay, applied and linted.
+
+Host-agnostic: it knows markdown bodies, rule IDs, anchors, extension points, items
+(add / override / remove), a frontmatter block and the GENERATED stamp, and nothing about
+where the base or the overlay live. :mod:`skill.layer` is its SKILL.md host (a core skill
+plus ``overlay.yaml``); another host (a role-agent renderer with the same base-plus-overlay
+design, say) imports these functions and passes its own parts as keyword arguments:
+
+- ``additions_heading`` and ``item_format``: how added items are written;
+- ``limits``: ``max_active_items`` (a budget the lint warns past) and ``widening_fields``
+  (frontmatter fields a change may only widen with ``approved_by``), with ``widens`` to say
+  what widening means for a field;
+- ``marker``: the name in the GENERATED line, so each host recognises its own files.
+
+An overlay is a mapping::
+
+    set: {key: value}               # values for the base's ## Extension points
+    items:                          # each with id, kind, reason, origin, status, class
+      - {id: X-1, kind: add, text: "..."}
+      - {id: X-2, kind: override, rule: TR-4, text: "**TR-4** ..."}
+      - {id: X-3, kind: remove, anchor: {heading: Rules, quote: "..."}}
+    frontmatter:                    # per field: value, reason, origin, approved_by
+      tools: {value: "Read, Bash", reason: "...", origin: "...", approved_by: "owner"}
+
+>>> base = '''## Rules
+...
+... - **TR-1** Trips are half-open intervals.
+... - **TR-2** Never guess a year silently.
+... '''
+>>> overlay = {"items": [
+...     {"id": "A-1", "kind": "remove", "rule": "TR-2", "reason": "r", "origin": "o"},
+...     {"id": "A-2", "kind": "add", "text": "Weeks start on Saturday.", "reason": "r",
+...      "origin": "o"}]}
+>>> print(apply(base, overlay, additions_heading="Added"))
+## Rules
+<BLANKLINE>
+- **TR-1** Trips are half-open intervals.
+<BLANKLINE>
+## Added
+<BLANKLINE>
+- **A-2** Weeks start on Saturday.
+<BLANKLINE>
+>>> lint(overlay, base)
+[]
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+ITEM_STATUSES = ("proposed", "active", "retired")
+ITEM_KINDS = ("add", "override", "remove")
+ITEM_CLASSES = ("instance", "mechanic")
+EXTENSION_HEADING = "Extension points"
+#: The columns of an ``## Extension points`` table, in order.
+EXTENSION_COLUMNS = ("key", "default", "meaning")
+#: What a rule ID looks like where a line starts with one in bold (``**TR-3**``).
+RULE_ID = r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+"
+#: The fields of one ``frontmatter:`` change.
+FRONTMATTER_KEYS = ("value", "reason", "origin")
+#: Frontmatter fields that hold a list of tools: they widen when they gain one.
+TOOL_LIST_FIELDS = ("tools", "allowed-tools", "allowed_tools")
+
+Finding = dict  # {"level", "code", "item", "message"}
+
+
+# --------------------------------------------------------------------------- locating
+
+
+def heading_level(line: str) -> int:
+    """The level of a markdown heading line, 0 for any other line."""
+    m = re.match(r"^(#{1,6})\s", line)
+    return len(m.group(1)) if m else 0
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lstrip("#").strip()).casefold()
+
+
+def section_span(body: str, heading: str | None) -> tuple[int, int] | None:
+    """Character span of the section under ``heading`` (to the next heading of its level).
+
+    >>> section_span("# A\\n## B\\nx\\n## C\\ny\\n", "B")
+    (9, 11)
+    """
+    if not heading:
+        return 0, len(body)
+    offset, start, level = 0, None, 0
+    for line in body.splitlines(keepends=True):
+        lvl = heading_level(line)
+        if start is None and lvl and _norm(line) == _norm(heading):
+            start, level = offset + len(line), lvl
+        elif start is not None and lvl and lvl <= level:
+            return start, offset
+        offset += len(line)
+    return (start, len(body)) if start is not None else None
+
+
+def rule_line(rule_id: str, *, literal: bool = True) -> re.Pattern:
+    """A line that opens with the bold rule ID (a list item, a numbered item or a paragraph).
+    *literal*: *rule_id* is one ID; ``False``: it is a pattern (:data:`RULE_ID`: any ID)."""
+    rid = re.escape(rule_id) if literal else rule_id
+    return re.compile(
+        rf"^(?P<indent>[ \t]*)(?:[-*+][ \t]+|\d+[.)][ \t]+)?\*\*(?P<id>{rid})\*\*",
+        re.MULTILINE,
+    )
+
+
+#: A fence opener: any indentation, after any list markers or quote marks (SKILL.md
+#: examples nested in lists are fenced so), the fence, its info string.
+_FENCE_OPEN = re.compile(
+    r"^(?:[ \t]*(?:[-*+]|\d+[.)]|>)(?=[ \t]))*[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$"
+)
+#: A closing fence: any indentation, no list marker, nothing after it but spaces.
+_FENCE_CLOSE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})[ \t]*$")
+_QUOTE = re.compile(r"^[ \t]*>[ \t]?")
+
+
+def _fence_end(lines: Sequence[str], i: int) -> int | None:
+    """The index of the line that closes the fence opened on line *i*, or ``None`` when
+    the fence's container (its list item, its indented block, its quote) ends first."""
+    quoted = bool(_QUOTE.match(lines[i]))
+    opener = _QUOTE.sub("", lines[i], count=1) if quoted else lines[i]
+    m = _FENCE_OPEN.match(opener)
+    fence = m["fence"]
+    # a fence at the margin (up to three spaces, no marker) lives until it closes; one in
+    # a list item or indented further lives while the lines stay indented that far
+    col = m.start("fence")
+    floor = 0 if col <= 3 and opener[:col].strip() == "" else col
+    for j in range(i + 1, len(lines)):
+        line = lines[j]
+        if quoted:
+            if not _QUOTE.match(line):
+                return None
+            line = _QUOTE.sub("", line, count=1)
+        if not line.strip():
+            continue
+        close = _FENCE_CLOSE.match(line)
+        if close and close["fence"][0] == fence[0] and len(close["fence"]) >= len(fence):
+            return j
+        if len(line) - len(line.lstrip(" \t")) < floor:
+            return None
+    return None
+
+
+def fenced_lines(lines: Sequence[str]) -> set[int]:
+    """The indices of *lines* inside a fenced code block, its fence lines included.
+
+    As CommonMark: a fence closes on the same character, at least as long, with nothing
+    after it but spaces; a backtick fence's info string holds no backtick, so
+    ```` ```x``` ```` on one line opens nothing. A fence opened on a list item's line,
+    indented, or in a quote ends with its container. Unlike CommonMark, a fence that never
+    closes hides nothing, so a stray fence line never hides the table or rules after it.
+
+    >>> sorted(fenced_lines(["a", "```py", "b", "```", "c"]))
+    [1, 2, 3]
+    >>> sorted(fenced_lines(["````", "```", "x", "```", "````", "y"]))
+    [0, 1, 2, 3, 4]
+    >>> sorted(fenced_lines(["```x```", "y"]))
+    []
+    >>> sorted(fenced_lines(["~~~", "z"]))
+    []
+    >>> sorted(fenced_lines(["- ```md", "  x", "  ```", "y"]))
+    [0, 1, 2]
+    >>> sorted(fenced_lines(["    ```python", "y", "```"]))
+    []
+    >>> sorted(fenced_lines(["> ```md", "> x", "> ```", "y"]))
+    [0, 1, 2]
+    """
+    inside: set[int] = set()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = _FENCE_OPEN.match(_QUOTE.sub("", line, count=1))
+        end = None
+        if m and not (m["fence"][0] == "`" and "`" in m["info"]):
+            end = _fence_end(lines, i)
+        if end is None:
+            i += 1
+            continue
+        inside.update(range(i, end + 1))
+        i = end + 1
+    return inside
+
+
+def rule_ids(body: str) -> list[str]:
+    """Every rule ID a line of *body* opens with, in order (repeats kept), outside fenced
+    code blocks (an example of a rule is not the rule).
+
+    >>> rule_ids("- **TR-1** a\\n- **TR-2** b\\n**TR-1** again\\nnot **TR-3** here\\n")
+    ['TR-1', 'TR-2', 'TR-1']
+    >>> rule_ids("```markdown\\n- **TR-1** example\\n```\\n- **TR-1** the rule\\n")
+    ['TR-1']
+    """
+    lines = [ln.rstrip("\r") for ln in _lines(body)]
+    skip = fenced_lines(lines)
+    pattern = rule_line(RULE_ID, literal=False)
+    return [
+        m["id"]
+        for i, line in enumerate(lines)
+        if i not in skip
+        for m in [pattern.match(line)]
+        if m
+    ]
+
+
+def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
+    """Span of the rule whose line starts ``**<rule_id>**``, through its continuation lines.
+
+    >>> b = "- **TR-1** one\\n  more\\n- **TR-2** two\\n"
+    >>> s = rule_span(b, "TR-1"); b[s[0]:s[1]]
+    '- **TR-1** one\\n  more\\n'
+    >>> rule_span(b, "TR-9") is None
+    True
+    """
+    m = rule_line(rule_id).search(body)
+    if not m:
+        return None
+    start, indent = m.start(), len(m["indent"])
+    end = body.find("\n", start)
+    end = len(body) if end < 0 else end + 1
+    while end < len(body):
+        nxt = body.find("\n", end)
+        line = body[end : (len(body) if nxt < 0 else nxt)]
+        stripped = line.lstrip()
+        new_item = re.match(r"([-*+]|\d+[.)])\s", stripped) and (
+            len(line) - len(stripped) <= indent
+        )
+        if not stripped or heading_level(stripped) or new_item:
+            break
+        if len(line) - len(stripped) <= indent and "**" in stripped[:4]:
+            break
+        end = len(body) if nxt < 0 else nxt + 1
+    return start, end
+
+
+def locate(body: str, item: Mapping) -> tuple[int, int] | None:
+    """Span an override or remove item acts on: by ``rule`` ID, or by ``anchor`` quote."""
+    if item.get("rule"):
+        return rule_span(body, item["rule"])
+    anchor = item.get("anchor") or {}
+    if not anchor.get("quote"):
+        return None
+    span = section_span(body, anchor.get("heading"))
+    if span is None:
+        return None
+    at = body.find(anchor["quote"], *span)
+    return (at, at + len(anchor["quote"])) if at >= 0 else None
+
+
+def _split_row(line: str) -> list[str]:
+    r"""A table row's cells as written (spaces kept), split on the pipes that are not
+    escaped: as on GitHub, a pipe inside a cell, code spans included, is written ``\|``.
+
+    >>> _split_row("| `a\\|b` | x | `C:\\` |")
+    [' `a\\|b` ', ' x ', ' `C:\\` ']
+    """
+    row = line.strip()
+    if row.startswith("|"):
+        row = row[1:]
+    if row.endswith("|") and not row.endswith("\\|"):
+        row = row[:-1]
+    return re.split(r"(?<!\\)\|", row)
+
+
+def _cells(line: str) -> list[str]:
+    """A table row's cells, stripped (:func:`_split_row`)."""
+    return [c.strip() for c in _split_row(line)]
+
+
+def _is_rule_row(cells: list[str]) -> bool:
+    return len(cells) >= 2 and all(c and set(c) <= set("-: ") for c in cells)
+
+
+def _lines(text: str, *, keepends: bool = False) -> list[str]:
+    """*text*'s lines, split on line feeds only (a form feed or a line separator inside a
+    row is part of it, as a markdown renderer reads it).
+
+    >>> _lines("a\\x0cb\\nc\\n"), _lines("a\\nb", keepends=True)
+    (['a\\x0cb', 'c'], ['a\\n', 'b'])
+    """
+    parts = text.split("\n")
+    if parts and parts[-1] == "":
+        parts.pop()
+        if keepends:
+            return [p + "\n" for p in parts]
+    if keepends:
+        return [p + "\n" for p in parts[:-1]] + parts[-1:]
+    return parts
+
+
+def _section_lines(body: str, heading: str) -> list[str] | None:
+    """The lines of the section under *heading* outside fenced code blocks (an example
+    table is not the table); ``None`` when there is no such section."""
+    span = section_span(body, heading)
+    if span is None:
+        return None
+    lines = [ln.rstrip("\r") for ln in _lines(body[span[0] : span[1]])]
+    skip = fenced_lines(lines)
+    return [ln for i, ln in enumerate(lines) if i not in skip]
+
+
+def _tables(body: str, heading: str) -> list[list[str]] | None:
+    """Every table of the section under *heading* (subsections included), each as its
+    header, delimiter and body rows, with or without leading pipes; ``[]`` when the section
+    holds none, ``None`` when there is no such section. A table is found by its delimiter
+    row (``|---|---|``), so a prose line with a ``|`` in it is never read as a row.
+
+    >>> b = "## E\\n\\n| k | v |\\n|---|---|\\n| a | 1 |\\n\\n### F\\n\\nk | v\\n--|--\\nb | 2\\n"
+    >>> [t[2] for t in _tables(b, "E")]
+    ['| a | 1 |', 'b | 2']
+    """
+    lines = _section_lines(body, heading)
+    if lines is None:
+        return None
+    tables, i = [], 1
+    while i < len(lines):
+        line = lines[i]
+        if "|" in line and _is_rule_row(_cells(line)) and "|" in lines[i - 1]:
+            rows = [lines[i - 1], line]
+            i += 1
+            while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                rows.append(lines[i])
+                i += 1
+            tables.append(rows)
+        i += 1
+    return tables
+
+
+def extension_points(
+    body: str, *, heading: str = EXTENSION_HEADING
+) -> dict[str, dict[str, Any]]:
+    """The base's declared extension points: ``{key: {"default", "meaning", "row"}}``.
+
+    >>> b = "## Extension points\\n\\n| key | default | meaning |\\n|---|---|---|\\n| `wk` | Mo | week start |\\n"
+    >>> extension_points(b)["wk"]["default"]
+    'Mo'
+    """
+    out = {}
+    for line in (row for t in _tables(body, heading) or [] for row in t[2:]):
+        cells = _cells(line)
+        if len(cells) < 2:
+            continue
+        out[cells[0].strip("`")] = {
+            "default": cells[1],
+            "meaning": cells[2] if len(cells) > 2 else "",
+            "row": line,
+        }
+    return out
+
+
+def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[str]:
+    """What breaks the conventions a layer addresses a core by, in a skill that is one: a
+    skill whose ``## Extension points`` section holds a table. There, a rule ID must open
+    one line only, and the table must have the ``key | default | meaning`` shape. A
+    ``|`` row in that section outside any table is named. Any other skill is not checked.
+
+    >>> ext = "## Extension points\\n\\n| key | default | meaning |\\n|---|---|---|\\n"
+    >>> convention_problems(ext + "| `wk` | Mo | week |\\n\\n- **TR-1** a\\n- **TR-1** b\\n")
+    ['rule ID TR-1 opens 2 lines: a layer addresses a rule by a unique ID']
+    >>> convention_problems("## Extension points\\n\\n| key | value |\\n|---|---|\\n| `a` | b |\\n")[0]
+    "the Extension points table's header is ['key', 'value'], not key | default | meaning"
+    >>> convention_problems("1. **COVID-19** a\\n2. **COVID-19** b\\n")
+    []
+    """
+    tables = _tables(body, heading)
+    if tables is None:
+        return []
+    in_tables = {ln for t in tables for ln in t}
+    stray = [
+        ln
+        for ln in _section_lines(body, heading) or []
+        if ln.lstrip().startswith("|") and ln not in in_tables
+    ]
+    stray_problem = (
+        [
+            f"the {heading} line {stray[0].strip()!r} looks like a table row but is in no "
+            "table (a header and a |---| delimiter row, with no blank line between rows)"
+        ]
+        if stray
+        else []
+    )
+    if not tables:
+        return stray_problem
+    seen: dict[str, int] = {}
+    for rid in rule_ids(body):
+        seen[rid] = seen.get(rid, 0) + 1
+    problems = [
+        f"rule ID {rid} opens {n} lines: a layer addresses a rule by a unique ID"
+        for rid, n in seen.items()
+        if n > 1
+    ]
+    for rows in tables:
+        header = [c.lower() for c in _cells(rows[0])]
+        if tuple(header) != EXTENSION_COLUMNS:
+            problems.append(
+                f"the {heading} table's header is {header}, "
+                f"not {' | '.join(EXTENSION_COLUMNS)}"
+            )
+    problems += stray_problem
+    keys: set[str] = set()
+    for line in (row for t in tables for row in t[2:]):
+        cells = _cells(line)
+        if len(cells) != len(EXTENSION_COLUMNS):
+            problems.append(
+                f"the {heading} row {line.strip()!r} has {len(cells)} cells, "
+                f"not {len(EXTENSION_COLUMNS)}"
+            )
+            continue
+        if not re.fullmatch(r"`[^`\s]+`", cells[0]):
+            problems.append(f"the {heading} key {cells[0]!r} is not one word in backticks")
+        key = cells[0].strip("`")
+        if key in keys:
+            problems.append(f"the {heading} key {key!r} is declared twice")
+        keys.add(key)
+    return problems
+
+
+# --------------------------------------------------------------------------- lint
+
+
+def active(overlay: Mapping) -> list[dict]:
+    """The overlay's items with status ``active`` (the default)."""
+    return [i for i in overlay.get("items") or [] if i.get("status", "active") == "active"]
+
+
+def _tool_set(value: Any) -> set[str]:
+    items = value.split(",") if isinstance(value, str) else (value or [])
+    return {str(t).strip() for t in items if str(t).strip()}
+
+
+def widens(field: str, base_value: Any, new_value: Any) -> bool:
+    """Whether changing *field* from *base_value* to *new_value* lets the result do more:
+    a list of tools (comma-separated or a list) widens when it gains one; any other field
+    whenever it changes."""
+    if field in TOOL_LIST_FIELDS:
+        return bool(_tool_set(new_value) - _tool_set(base_value))
+    return new_value != base_value
+
+
+def _limits(limits: Mapping | None) -> dict:
+    return {"max_active_items": None, "widening_fields": (), **(limits or {})}
+
+
+def lint(
+    overlay: Mapping,
+    base_body: str,
+    *,
+    base_meta: Mapping | None = None,
+    limits: Mapping | None = None,
+    widens: Callable[[str, Any, Any], bool] = widens,
+    extension_heading: str = EXTENSION_HEADING,
+) -> list[Finding]:
+    """Problems of an overlay against its base: each ``{level, code, item, message}``.
+
+    ``error`` stops a render (an unknown key, a missing target, no reason); ``warning``
+    does not (an anchor by quote instead of by rule ID, a mechanic not sent upstream, more
+    active items than ``limits["max_active_items"]``, a widening frontmatter change with
+    no ``approved_by``).
+    """
+    out: list[Finding] = []
+    limits = _limits(limits)
+
+    def add(level, code, item, message):
+        out.append({"level": level, "code": code, "item": item, "message": message})
+
+    points = extension_points(base_body, heading=extension_heading)
+    for key in overlay.get("set") or {}:
+        if key not in points:
+            add("error", "unknown-extension-point", key,
+                f"the core declares no extension point {key!r}; "
+                f"declared: {sorted(points) or 'none'}")  # fmt: skip
+    seen: dict[str, str] = {}
+    targets: dict[tuple, str] = {}
+    for item in overlay.get("items") or []:
+        iid = item.get("id") or "?"
+        kind = item.get("kind")
+        if iid in seen:
+            add("error", "duplicate-id", iid, "two items share this id")
+        seen[iid] = iid
+        if kind not in ITEM_KINDS:
+            add("error", "bad-kind", iid, f"kind must be one of {ITEM_KINDS}")
+            continue
+        if not item.get("reason"):
+            add("error", "no-reason", iid, "every item says why (reason)")
+        if item.get("status", "active") not in ITEM_STATUSES:
+            add("error", "bad-status", iid, f"status must be one of {ITEM_STATUSES}")
+        if not item.get("origin"):
+            add("warning", "no-origin", iid,
+                "say where the item came from (origin: an issue, a correction)")  # fmt: skip
+        if item.get("class", "instance") not in ITEM_CLASSES:
+            add("error", "bad-class", iid, f"class must be one of {ITEM_CLASSES}")
+        if kind in ("add", "override") and not (item.get("text") or "").strip():
+            add("error", "no-text", iid, f"a {kind} item needs text")
+        if item.get("status", "active") != "active":
+            continue
+        if kind == "add":
+            pass
+        elif not (item.get("rule") or (item.get("anchor") or {}).get("quote")):
+            add(
+                "error", "no-target", iid, f"a {kind} item needs a rule ID or an anchor"
+            )
+        elif item.get("rule") and len(rule_line(item["rule"]).findall(base_body)) > 1:
+            add("error", "rule-id-twice", iid,
+                f"the core has {item['rule']} more than once: it must be unique")  # fmt: skip
+        elif locate(base_body, item) is None:
+            add("error", "target-missing", iid,
+                f"target not found in the core: {item.get('rule') or item.get('anchor')}; "
+                "the core changed: re-anchor or retire this item")  # fmt: skip
+        else:
+            key = (item.get("rule"), str(item.get("anchor")))
+            if key in targets:
+                add("error", "target-twice", iid, f"{targets[key]} acts on it too")
+            targets[key] = iid
+            if not item.get("rule"):
+                add("warning", "quote-anchor", iid,
+                    "anchored by quote, not rule ID: fragile when the core is reworded; "
+                    "ask the core for a rule ID or an extension point")  # fmt: skip
+            start, end = locate(base_body, item)
+            if kind == "override" and any(
+                f"`{k}`" in base_body[start:end] for k in points
+            ):
+                add("warning", "override-of-extension", iid,
+                    f"{item.get('rule') or 'this passage'} uses an extension point: "
+                    "set the value instead of overriding the rule")  # fmt: skip
+        if item.get("class") == "mechanic" and item.get("forwarded") in (None, "no"):
+            add("warning", "not-forwarded", iid,
+                "a mechanic (useful to every user of the core) belongs upstream: "
+                "open an issue on the core and record its URL in `forwarded`")  # fmt: skip
+    budget = limits["max_active_items"]
+    if budget is not None and len(active(overlay)) > budget:
+        add("warning", "overlay-budget", "items",
+            f"{len(active(overlay))} active items (budget {budget}); "
+            "consolidate them, or send mechanics upstream")  # fmt: skip
+    out += _lint_frontmatter(overlay, base_meta or {}, limits, widens)
+    return out
+
+
+def _lint_frontmatter(overlay, base_meta, limits, widens) -> list[Finding]:
+    out = []
+    for field, change in (overlay.get("frontmatter") or {}).items():
+        at = f"frontmatter.{field}"
+        if not isinstance(change, Mapping) or "value" not in change:
+            out.append({"level": "error", "code": "frontmatter-shape", "item": at,
+                        "message": f"{at} needs {', '.join(FRONTMATTER_KEYS)}"})  # fmt: skip
+            continue
+        if not change.get("reason"):
+            out.append({"level": "error", "code": "no-reason", "item": at,
+                        "message": "every frontmatter change says why (reason)"})  # fmt: skip
+        if _held(field, change, base_meta, limits, widens):
+            out.append({"level": "warning", "code": "needs-approval", "item": at,
+                        "message": f"{at} widens what the result may do; not applied "
+                        "until it carries `approved_by`"})  # fmt: skip
+    return out
+
+
+def _held(field, change, base_meta, limits, widens) -> bool:
+    return (
+        field in set(limits["widening_fields"])
+        and widens(field, base_meta.get(field), change["value"])
+        and not change.get("approved_by")
+    )
+
+
+# --------------------------------------------------------------------------- apply
+
+
+def bold_id_item(item: Mapping) -> str:
+    """An added item as a list line opening with its bold id (unless its text already does).
+
+    >>> bold_id_item({"id": "A-1", "text": "Weeks start on Saturday."})
+    '- **A-1** Weeks start on Saturday.'
+    """
+    text, prefix = item["text"].strip(), f"**{item['id']}**"
+    return f"- {text}" if text.startswith(prefix) else f"- {prefix} {text}"
+
+
+def set_values(
+    body: str, values: Mapping, *, set_by: str = "this layer", heading: str = EXTENSION_HEADING
+) -> str:
+    """*body* with the extension points' values set in their table rows: each row's own
+    line in the section, outside fenced code blocks (never an example of it), with only its
+    second cell replaced and every other byte of the row kept, between single outer pipes."""
+    points = extension_points(body, heading=heading)
+    cells = {
+        points[key]["row"]: (
+            f" {value} *(set by {set_by}; core default: {points[key]['default']})* "
+        )
+        for key, value in values.items()
+        if key in points
+    }
+    span = section_span(body, heading)
+    if not cells or span is None:
+        return body
+    lines = _lines(body[span[0] : span[1]], keepends=True)
+    texts = [ln.rstrip("\n").rstrip("\r") for ln in lines]
+    skip = fenced_lines(texts)
+    out = []
+    for i, (line, text) in enumerate(zip(lines, texts)):
+        if i not in skip and text in cells:
+            line = _with_cell(text, cells.pop(text)) + line[len(text) :]
+        out.append(line)
+    return body[: span[0]] + "".join(out) + body[span[1] :]
+
+
+def _with_cell(row: str, cell: str) -> str:
+    """*row* with its second cell replaced by *cell*, between single outer pipes."""
+    inner = row.strip().strip("|")
+    pipes = [m.start() for m in re.finditer(r"(?<!\\)\|", inner)]
+    if not pipes:
+        return row
+    end = pipes[1] if len(pipes) > 1 else len(inner)
+    return "|" + inner[: pipes[0] + 1] + cell + inner[end:] + "|"
+
+
+def apply(
+    base_body: str,
+    overlay: Mapping,
+    *,
+    additions_heading: str | None = None,
+    item_format: Callable[[Mapping], str] = bold_id_item,
+    set_by: str | None = None,
+    extension_heading: str = EXTENSION_HEADING,
+) -> str:
+    """The base body with the overlay's values set and its active items applied; added items
+    go, one line each (*item_format*), under ``## additions_heading`` at the end (default:
+    the overlay's ``additions_heading``, else ``Added by <its name>``)."""
+    name = overlay.get("name", "this layer")
+    body = set_values(
+        base_body, overlay.get("set") or {}, set_by=set_by or name, heading=extension_heading
+    )
+    adds = []
+    for item in active(overlay):
+        kind = item.get("kind")
+        if kind == "add":
+            adds.append(item_format(item))
+            continue
+        span = locate(body, item)
+        if span is None:
+            continue  # lint reports it; a host refuses to render before this
+        new = (item.get("text") or "").rstrip("\n") if kind == "override" else ""
+        old = body[span[0] : span[1]]
+        if new and old.endswith("\n"):
+            new += "\n"
+        if kind == "override" and item.get("rule") and old.lstrip().startswith(("-", "*")):
+            bullet = old[: len(old) - len(old.lstrip())] + old.lstrip()[:2]
+            new = new if new.lstrip().startswith(("-", "*")) else bullet + new
+        body = body[: span[0]] + new + body[span[1] :]
+    body = body.rstrip("\n") + "\n"
+    if adds:
+        heading = additions_heading or overlay.get("additions_heading") or f"Added by {name}"
+        body += f"\n## {heading}\n\n" + "\n".join(adds) + "\n"
+    return body
+
+
+def apply_frontmatter(
+    base_meta: Mapping,
+    overlay: Mapping,
+    *,
+    limits: Mapping | None = None,
+    widens: Callable[[str, Any, Any], bool] = widens,
+) -> dict:
+    """*base_meta* with the overlay's ``frontmatter`` changes applied, except a change that
+    widens one of ``limits["widening_fields"]`` without ``approved_by`` (the lint says so).
+
+    >>> apply_frontmatter({"tools": "Read"}, {"frontmatter": {"tools": {"value": "Read, Bash"}}},
+    ...                   limits={"widening_fields": ["tools"]})
+    {'tools': 'Read'}
+    """
+    meta, limits = dict(base_meta), _limits(limits)
+    for field, change in (overlay.get("frontmatter") or {}).items():
+        if not isinstance(change, Mapping) or "value" not in change:
+            continue
+        if not _held(field, change, base_meta, limits, widens):
+            meta[field] = change["value"]
+    return meta
+
+
+# --------------------------------------------------------------------------- stamp
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def mark_pattern(marker: str) -> re.Pattern:
+    """The GENERATED line a host with *marker* writes (an HTML comment)."""
+    return re.compile(
+        rf"<!-- GENERATED by {re.escape(marker)}; sha256=([0-9a-f]{{64}})\. [^\n]*-->"
+    )
+
+
+def _front_matter_end(content: str) -> int:
+    if content.startswith("---\n"):
+        end = content.find("\n---\n", 4)
+        if end >= 0:
+            return end + len("\n---\n")
+    return 0
+
+
+def stamp(content: str, *, marker: str, source: str) -> str:
+    """*content* with the GENERATED line after its frontmatter: the digest of *content*,
+    and *source* (what to change instead of this file)."""
+    line = f"<!-- GENERATED by {marker}; sha256={sha256_text(content)}. Do not edit: {source} -->"
+    end = _front_matter_end(content)
+    return content[:end] + line + "\n" + content[end:]
+
+
+def unstamp(text: str, *, marker: str) -> tuple[str | None, str]:
+    """``(stored digest, text without the GENERATED line)``; ``(None, text)`` unstamped."""
+    m = mark_pattern(marker).search(text)
+    if not m:
+        return None, text
+    start, end = m.span()
+    end += 1 if text[end : end + 1] == "\n" else 0
+    return m.group(1), text[:start] + text[end:]
+
+
+def file_status(path: str | Path, *, marker: str) -> str:
+    """``missing``, ``generated`` (digest matches), ``hand-edited`` or ``foreign`` (no stamp)."""
+    path = Path(path)
+    if not path.exists():
+        return "missing"
+    stored, rest = unstamp(path.read_text(encoding="utf-8"), marker=marker)
+    if stored is None:
+        return "foreign"
+    return "generated" if sha256_text(rest) == stored else "hand-edited"
+
+
+def errors(findings: Iterable[Finding]) -> list[Finding]:
+    """The findings that stop a render."""
+    return [f for f in findings if f["level"] == "error"]

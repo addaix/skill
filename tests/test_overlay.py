@@ -1,0 +1,255 @@
+"""The host-agnostic overlay engine (skill.overlay): the parts a second host passes in."""
+
+import pytest
+
+from skill import overlay as ov
+from skill.create import validate
+
+BASE = """## Rules
+
+- **TR-1** Trips are half-open intervals.
+- **TR-2** Never guess a year silently.
+"""
+
+
+def _item(iid, kind="add", **kw):
+    return {"id": iid, "kind": kind, "reason": "r", "origin": "o", **kw}
+
+
+def test_a_host_formats_its_own_additions():
+    overlay = {"items": [_item("R-1", text="Ask before a deploy.")]}
+    body = ov.apply(
+        BASE,
+        overlay,
+        additions_heading="Project additions",
+        item_format=lambda i: f"- [{i['id']}] {i['text']}",
+    )
+    assert body.endswith("## Project additions\n\n- [R-1] Ask before a deploy.\n")
+
+
+def test_the_budget_of_active_items_is_a_warning():
+    overlay = {"items": [_item(f"R-{n}", text="x") for n in range(3)]}
+    assert not ov.lint(overlay, BASE, limits={"max_active_items": 3})
+    (f,) = ov.lint(overlay, BASE, limits={"max_active_items": 2})
+    assert (f["level"], f["code"]) == ("warning", "overlay-budget")
+    retired = {"items": overlay["items"] + [_item("R-9", text="x", status="retired")]}
+    assert not ov.lint(retired, BASE, limits={"max_active_items": 3})
+
+
+def test_a_widening_frontmatter_change_waits_for_approval():
+    meta = {"tools": "Read, Grep", "model": "haiku"}
+    limits = {"widening_fields": ["tools"]}
+    wider = {"frontmatter": {"tools": {"value": "Read, Grep, Bash", "reason": "r"}}}
+    narrower = {"frontmatter": {"tools": {"value": "Read", "reason": "r"}}}
+    approved = {"frontmatter": {"tools": {**wider["frontmatter"]["tools"], "approved_by": "owner"}}}
+    assert [f["code"] for f in ov.lint(wider, BASE, base_meta=meta, limits=limits)] == ["needs-approval"]
+    assert ov.apply_frontmatter(meta, wider, limits=limits) == meta
+    assert ov.apply_frontmatter(meta, narrower, limits=limits)["tools"] == "Read"
+    assert ov.apply_frontmatter(meta, approved, limits=limits)["tools"] == "Read, Grep, Bash"
+    # a field not listed as widening changes freely
+    model = {"frontmatter": {"model": {"value": "opus", "reason": "r"}}}
+    assert ov.apply_frontmatter(meta, model, limits=limits)["model"] == "opus"
+
+
+def test_a_frontmatter_change_needs_a_value_and_a_reason():
+    bad = {"frontmatter": {"tools": "Read", "model": {"value": "opus"}}}
+    codes = sorted(f["code"] for f in ov.lint(bad, BASE))
+    assert codes == ["frontmatter-shape", "no-reason"]
+
+
+def test_each_host_recognises_only_its_own_stamp(tmp_path):
+    text = "---\nname: x\n---\nbody\n"
+    stamped = ov.stamp(text, marker="role renderer", source="change the overlay.")
+    path = tmp_path / "agent.md"
+    path.write_text(stamped)
+    assert ov.file_status(path, marker="role renderer") == "generated"
+    assert ov.file_status(path, marker="skill layer") == "foreign"
+    path.write_text(stamped.replace("body", "edited"))
+    assert ov.file_status(path, marker="role renderer") == "hand-edited"
+    assert ov.unstamp(stamped, marker="role renderer")[1] == text
+
+
+def test_the_layer_adapter_renders_what_the_engine_applies():
+    from skill import layer
+
+    overlay = {"name": "acme", "items": [_item("A-1", "remove", rule="TR-2")]}
+    assert layer.apply_overlay(BASE, overlay) == ov.apply(BASE, overlay)
+    assert layer.lint(overlay, BASE) == ov.lint(overlay, BASE)
+
+
+def _skill(tmp_path, body):
+    d = tmp_path / "s"
+    d.mkdir(parents=True)
+    (d / "SKILL.md").write_text(f"---\nname: s\ndescription: A test skill.\n---\n{body}")
+    return str(d)
+
+
+EXT = "\n## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+
+
+def test_validate_checks_the_conventions_a_layer_core_relies_on(tmp_path):
+    assert validate(_skill(tmp_path / "a", BASE + EXT)) == []
+    twice = BASE + "- **TR-1** Again.\n" + EXT
+    assert any("TR-1 opens 2 lines" in i for i in validate(_skill(tmp_path / "b", twice)))
+    table = "## Extension points\n\n| key | value |\n|---|---|\n| wk | Mo |\n"
+    issues = validate(_skill(tmp_path / "c", table))
+    assert any("header" in i for i in issues) and any("2 cells" in i for i in issues)
+
+
+def test_a_skill_that_is_no_layer_core_is_not_checked(tmp_path):
+    plain = "Plain body with **bold** words.\n1. **COVID-19** a\n2. **COVID-19** b\n"
+    assert validate(_skill(tmp_path / "a", plain)) == []
+    listed = "## Extension points\n\n- add a backend\n- add a profile\n"
+    assert validate(_skill(tmp_path / "b", listed)) == []
+
+
+def test_a_rule_shown_in_a_fenced_example_is_no_second_rule(tmp_path):
+    body = BASE + "\n```markdown\n- **TR-1** as a layer would write it\n```\n" + EXT
+    assert validate(_skill(tmp_path / "a", body)) == []
+
+
+def test_a_table_without_leading_pipes_is_read():
+    core = "## Extension points\n\nkey | default | meaning\n---|---|---\n`wk` | Mo | week start\n"
+    assert ov.extension_points(core)["wk"]["default"] == "Mo"
+    assert ov.lint({"set": {"wk": "Sa"}}, core) == []
+    assert ov.convention_problems(core) == []
+    prose = "## Extension points\n\nChoose a | b as you like.\n"
+    assert ov.extension_points(prose) == {}
+
+
+def test_the_layer_host_refuses_a_frontmatter_block():
+    from skill import layer
+
+    overlay = {"name": "acme", "frontmatter": {"model": {"value": "opus", "reason": "r"}}}
+    assert [f["code"] for f in layer.lint(overlay, BASE)] == ["frontmatter-unsupported"]
+
+
+def test_every_table_of_the_section_is_read():
+    core = (
+        "## Extension points\n\n### Dates\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n\n### Places\n\n| key | default | meaning |\n"
+        "|:---|:---:|---:|\n| `tz` | UTC | time zone |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk", "tz"}
+    assert ov.lint({"set": {"tz": "CET"}}, core) == []
+    assert ov.convention_problems(core) == []
+
+
+def test_a_fenced_example_table_is_not_the_table():
+    core = (
+        "## Extension points\n\n```markdown\n| key | default | meaning |\n|---|---|---|\n"
+        "| `ex` | 1 | example |\n```\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+
+
+def test_an_escaped_pipe_is_inside_its_cell_and_a_lone_backtick_swallows_nothing():
+    core = (
+        "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `sep` | `a\\|b` | one of a \\| b |\n| `root` | `C:\\` | the root dir |\n"
+        "| `wk` | `Mo | week start |\n"
+    )
+    assert ov.convention_problems(core) == []
+    points = ov.extension_points(core)
+    assert points["sep"]["default"] == "`a\\|b`"
+    assert points["root"]["default"] == "`C:\\`" and points["wk"]["meaning"] == "week start"
+    out = ov.apply(core, {"name": "n", "set": {"sep": "X", "root": "D:"}})
+    assert "| `sep` | X *(set by n; core default: `a\\|b`)* | one of a \\| b |" in out
+    assert "| `root` | D: *(set by n; core default: `C:\\`)* | the root dir |" in out
+
+
+def test_rows_without_a_table_are_named():
+    core = (
+        "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n\n| `tz` | UTC | time zone |\n"
+    )
+    assert any("in no table" in p for p in ov.convention_problems(core))
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "````\n```\n- **TR-1** x\n```\n````\n",
+        "~~~\n- **TR-1** x\n~~~\n",
+    ],
+)
+def test_rule_ids_skip_every_fence_shape(fence):
+    assert ov.rule_ids(fence + "- **TR-1** the rule\n") in (["TR-1"], [])
+    assert ov.rule_ids("- **TR-1** the rule\n" + fence) == ["TR-1"]
+
+
+
+def test_a_fence_opened_on_a_list_item_or_nested_is_a_fence():
+    core = (
+        "## Extension points\n\n- an example:\n  ```md\n  | x | y |\n  ```\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+    nested = "- a\n  10. b\n       ```\n       - **TR-1** example\n       ```\n- **TR-1** rule\n"
+    assert ov.rule_ids(nested) == ["TR-1"]
+
+
+def test_rows_with_no_table_at_all_are_named():
+    core = "## Extension points\n\n| key | default | meaning |\n| `wk` | Mo | week start |\n"
+    assert any("in no table" in p for p in ov.convention_problems(core))
+
+
+
+def test_a_fence_that_never_closes_outside_commonmark_hides_nothing():
+    core = (
+        "## Extension points\n\nExample:\n\n    ```python\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+    diff = (
+        "## Extension points\n\n```diff\n+ ```\n```\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(diff)) == {"wk"}
+
+
+def test_setting_a_value_keeps_the_rest_of_the_row_and_skips_examples():
+    row = "| `wk` | Mo | a or \\|"
+    core = (
+        "## Extension points\n\n```md\n| key | default | meaning |\n|---|---|---|\n"
+        + row + "\n```\n\n| key | default | meaning |\n|---|---|---|\n" + row + "\n"
+    )
+    out = ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
+    assert out.count(row) == 1  # the example's row is untouched
+    assert "| `wk` | Sa *(set by n; core default: Mo)* | a or \\|\n" in out
+
+
+
+def test_a_fence_that_never_closes_hides_nothing():
+    core = (
+        "## Extension points\n\n- item\n  ~~~~~~\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+
+
+def test_a_two_cell_row_is_set():
+    core = "## Extension points\n\n| key | default |\n|---|---|\n| `wk` | Mo |\n"
+    out = ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
+    assert "| `wk` | Sa *(set by n; core default: Mo)* |\n" in out
+
+
+
+@pytest.mark.parametrize(
+    "stray",
+    ["- ``` opens a fence\n", "    ```python\n", "> ```md\n> | x |\n"],
+)
+def test_a_stray_opener_never_hides_the_table_before_a_real_fence(stray):
+    core = (
+        "## Extension points\n\n" + stray + "\n| key | default | meaning |\n|---|---|---|\n"
+        "| `wk` | Mo | week start |\n\n```yaml\nset: {wk: Sa}\n```\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+    assert "Sa *(set by n" in ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
+
+
+def test_a_row_ending_in_a_form_feed_is_set():
+    core = "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | w |\x0c\n| `tz` | UTC | z |\n"
+    out = ov.apply(core, {"name": "n", "set": {"wk": "Sa", "tz": "CET"}})
+    assert "Sa *(set by n" in out and "CET *(set by n" in out
