@@ -102,10 +102,12 @@ name: {pkg}-{thing}
 description: >-
   {Domain} tooling for the {package} package. {One-liner about what it does}.
   Use this skill when {trigger scenarios}.
-  {Also name the adjacent asks that should match, plainly: current models over-apply emphatic wording ("ALWAYS", "MUST"), so a description that shouts loads where it should not.}
+  {Also name the adjacent asks that should match, in plain words.}
 audience: users          # "users", "developers", or "both"
 ---
 ```
+
+Name adjacent triggers plainly rather than emphatically: current models over-apply emphatic wording ("ALWAYS", "MUST"), so a description that shouts loads where it should not.
 
 Note the description pattern: lead with `"{Domain} tooling for the {package}
 package."` so the package name appears early in the description for semantic
@@ -159,12 +161,12 @@ Fix any issues before moving on.
 
 ### 5. Have it examined, with cases you did not write
 
-A skill only its author has tested is the common failure: skills a model writes for itself with no examination do not help on average, and can hurt, while examined ones help ([SkillsBench](https://arxiv.org/abs/2602.12670)). So ask another agent, in a fresh context, to write the cases. Give it the skill's files and the asks the skill is for, not your reasoning, and ask for:
+A skill only its author has tested is the common failure: skills a model writes for itself with no examination do not help on average, and can hurt, while curated (human-written) ones help ([SkillsBench](https://arxiv.org/abs/2602.12670)). So ask another agent, in a fresh context, to write the cases. Give it the skill's files and the asks the skill is for, not your reasoning, and ask for:
 
 - a few asks that should load the skill, and a few near-misses that should not;
 - three or more tasks with checkable expectations (what the output must contain, or must not).
 
-Save them next to the skill as `evals/evals.json` (or the host's place for evals), with who wrote them. Run them when the host can: the tasks with and without the skill (`opsward eval --primitive skill:{name}` runs golden tasks both ways, and `--exam-line` records the result), and the trigger asks in fresh sessions. When they cannot be run, say plainly in the skill's evals file that they were written and not run.
+Save them next to the skill as `evals/evals.json` (skill-creator's format, or the host's place for evals), with who wrote them. Run them when the host can: the trigger asks in fresh sessions, and the tasks with and without the skill (skill-creator's eval loop does this). If opsward is installed, `opsward eval . --primitive skill:{name} --tasks <golden-tasks file> --judge anthropic --exam-line <results file>` also runs tasks both ways and records the result; it reads its own task format (a JSON list of `{name, prompt, expect, forbid}`), `--judge anthropic` makes paid calls, and its free default judge checks only the harness, not a model. When the cases cannot be run, add `"run": false` to the evals file, so nobody reads them as a result.
 
 ### 6. Route it
 
