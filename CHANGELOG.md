@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.39] - 2026-12-21
+
+- layer: split the host-agnostic overlay engine out into skill.overlay ([#59](https://github.com/addaix/skill/pull/59))
+
 ## [0.1.38] - 2026-12-19
 
 - layer: render a specialisation of a core skill from a keyed overlay ([#56](https://github.com/addaix/skill/pull/56))

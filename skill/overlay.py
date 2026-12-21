@@ -140,7 +140,11 @@ def _fence_end(lines: Sequence[str], i: int) -> int | None:
         if not line.strip():
             continue
         close = _FENCE_CLOSE.match(line)
-        if close and close["fence"][0] == fence[0] and len(close["fence"]) >= len(fence):
+        if (
+            close
+            and close["fence"][0] == fence[0]
+            and len(close["fence"]) >= len(fence)
+        ):
             return j
         if len(line) - len(line.lstrip(" \t")) < floor:
             return None
@@ -412,7 +416,9 @@ def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[
             )
             continue
         if not re.fullmatch(r"`[^`\s]+`", cells[0]):
-            problems.append(f"the {heading} key {cells[0]!r} is not one word in backticks")
+            problems.append(
+                f"the {heading} key {cells[0]!r} is not one word in backticks"
+            )
         key = cells[0].strip("`")
         if key in keys:
             problems.append(f"the {heading} key {key!r} is declared twice")
@@ -425,7 +431,9 @@ def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[
 
 def active(overlay: Mapping) -> list[dict]:
     """The overlay's items with status ``active`` (the default)."""
-    return [i for i in overlay.get("items") or [] if i.get("status", "active") == "active"]
+    return [
+        i for i in overlay.get("items") or [] if i.get("status", "active") == "active"
+    ]
 
 
 def _tool_set(value: Any) -> set[str]:
@@ -580,7 +588,11 @@ def bold_id_item(item: Mapping) -> str:
 
 
 def set_values(
-    body: str, values: Mapping, *, set_by: str = "this layer", heading: str = EXTENSION_HEADING
+    body: str,
+    values: Mapping,
+    *,
+    set_by: str = "this layer",
+    heading: str = EXTENSION_HEADING,
 ) -> str:
     """*body* with the extension points' values set in their table rows: each row's own
     line in the section, outside fenced code blocks (never an example of it), with only its
@@ -631,7 +643,10 @@ def apply(
     the overlay's ``additions_heading``, else ``Added by <its name>``)."""
     name = overlay.get("name", "this layer")
     body = set_values(
-        base_body, overlay.get("set") or {}, set_by=set_by or name, heading=extension_heading
+        base_body,
+        overlay.get("set") or {},
+        set_by=set_by or name,
+        heading=extension_heading,
     )
     adds = []
     for item in active(overlay):
@@ -646,13 +661,19 @@ def apply(
         old = body[span[0] : span[1]]
         if new and old.endswith("\n"):
             new += "\n"
-        if kind == "override" and item.get("rule") and old.lstrip().startswith(("-", "*")):
+        if (
+            kind == "override"
+            and item.get("rule")
+            and old.lstrip().startswith(("-", "*"))
+        ):
             bullet = old[: len(old) - len(old.lstrip())] + old.lstrip()[:2]
             new = new if new.lstrip().startswith(("-", "*")) else bullet + new
         body = body[: span[0]] + new + body[span[1] :]
     body = body.rstrip("\n") + "\n"
     if adds:
-        heading = additions_heading or overlay.get("additions_heading") or f"Added by {name}"
+        heading = (
+            additions_heading or overlay.get("additions_heading") or f"Added by {name}"
+        )
         body += f"\n## {heading}\n\n" + "\n".join(adds) + "\n"
     return body
 
