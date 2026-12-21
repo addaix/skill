@@ -80,7 +80,9 @@ skill layer-render acme-dates/    # writes acme-dates/SKILL.md (stamped GENERATE
 skill layer-check acme-dates/     # current | stale | broken | hand-edited | unrendered
 ```
 
-The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). See `skill.layer`.
+The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). `skill validate` checks, in any skill that declares them, that rule IDs are unique and that the extension points table has the key | default | meaning shape. See `skill.layer`.
+
+The engine itself is host-agnostic, in `skill.overlay`: another renderer with the same base-plus-overlay design (a role agent rendered from a base and a project's overlay, say) imports `apply`, `lint`, `apply_frontmatter` and `stamp`, and passes its own parts as keyword arguments: `additions_heading`, `item_format`, `limits` (`max_active_items`, `widening_fields`: a `frontmatter:` change that widens one of them is held until it carries `approved_by`) and the `marker` of its GENERATED line.
 
 ### CLI
 
