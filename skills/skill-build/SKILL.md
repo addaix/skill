@@ -102,10 +102,12 @@ name: {pkg}-{thing}
 description: >-
   {Domain} tooling for the {package} package. {One-liner about what it does}.
   Use this skill when {trigger scenarios}.
-  {Be slightly "pushy" — describe adjacent triggers that should also match.}
+  {Also name the adjacent asks that should match, in plain words.}
 audience: users          # "users", "developers", or "both"
 ---
 ```
+
+Name adjacent triggers plainly rather than emphatically: current models over-apply emphatic wording ("ALWAYS", "MUST"), so a description that shouts loads where it should not.
 
 Note the description pattern: lead with `"{Domain} tooling for the {package}
 package."` so the package name appears early in the description for semantic
@@ -137,6 +139,8 @@ setting it explicitly is more reliable and self-documenting.
 - [ ] Examples use real API calls, not pseudo-code
 - [ ] Gotchas and edge cases are called out
 - [ ] Under 500 lines (use references/ for overflow)
+- [ ] Has cases written by someone else, and a line saying whether they were run (step 5)
+- [ ] Something a session already reads points to it (step 6)
 
 ### 4. Validate
 
@@ -155,7 +159,20 @@ skill validate .claude/skills/{name}
 
 Fix any issues before moving on.
 
-### 5. Verify the skills are usable
+### 5. Have it examined, with cases you did not write
+
+A skill only its author has tested is the common failure: skills a model writes for itself with no examination do not help on average, and can hurt, while curated (human-written) ones help ([SkillsBench](https://arxiv.org/abs/2602.12670)). So ask another agent, in a fresh context, to write the cases. Give it the skill's files and the asks the skill is for, not your reasoning, and ask for:
+
+- a few asks that should load the skill, and a few near-misses that should not;
+- three or more tasks with checkable expectations (what the output must contain, or must not).
+
+Save them next to the skill as `evals/evals.json` (skill-creator's format, or the host's place for evals), with who wrote them. Run them when the host can: the trigger asks in fresh sessions, and the tasks with and without the skill (skill-creator's eval loop does this). If opsward is installed, `opsward eval . --primitive skill:{name} --tasks <golden-tasks file> --judge anthropic --exam-line <results file>` also runs tasks both ways and records the result; it reads its own task format (a JSON list of `{name, prompt, expect, forbid}`), `--judge anthropic` makes paid calls, and its free default judge checks only the harness, not a model. When the cases cannot be run, add `"run": false` to the evals file, so nobody reads them as a result.
+
+### 6. Route it
+
+A skill left to its description is found less often than one that something already loaded names: in one comparison a self-triggered skill was not invoked in about half the cases where it applied, while an always-loaded index pointing to the same content was used every time (Vercel, "AGENTS.md outperforms skills in our agent evals", 2026). Add one line where the sessions that need the skill will read it: the project's `CLAUDE.md` or `AGENTS.md`, a router skill, or a neighbouring skill's "see also". Then check from a fresh session that an ask from step 5 finds it.
+
+### 7. Verify the skills are usable
 
 After creating skills, verify they can be discovered:
 
