@@ -171,7 +171,6 @@ def test_rows_without_a_table_are_named():
     "fence",
     [
         "````\n```\n- **TR-1** x\n```\n````\n",
-        "```\n- **TR-1** x\n",
         "~~~\n- **TR-1** x\n~~~\n",
     ],
 )
@@ -194,3 +193,43 @@ def test_a_fence_opened_on_a_list_item_or_nested_is_a_fence():
 def test_rows_with_no_table_at_all_are_named():
     core = "## Extension points\n\n| key | default | meaning |\n| `wk` | Mo | week start |\n"
     assert any("in no table" in p for p in ov.convention_problems(core))
+
+
+
+def test_a_fence_that_never_closes_outside_commonmark_hides_nothing():
+    core = (
+        "## Extension points\n\nExample:\n\n    ```python\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+    diff = (
+        "## Extension points\n\n```diff\n+ ```\n```\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(diff)) == {"wk"}
+
+
+def test_setting_a_value_keeps_the_rest_of_the_row_and_skips_examples():
+    row = "| `wk` | Mo | a or \\|"
+    core = (
+        "## Extension points\n\n```md\n| key | default | meaning |\n|---|---|---|\n"
+        + row + "\n```\n\n| key | default | meaning |\n|---|---|---|\n" + row + "\n"
+    )
+    out = ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
+    assert out.count(row) == 1  # the example's row is untouched
+    assert "| `wk` | Sa *(set by n; core default: Mo)* | a or \\|\n" in out
+
+
+
+def test_a_fence_that_never_closes_hides_nothing():
+    core = (
+        "## Extension points\n\n- item\n  ~~~~~~\n\n"
+        "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+    )
+    assert set(ov.extension_points(core)) == {"wk"}
+
+
+def test_a_two_cell_row_is_set():
+    core = "## Extension points\n\n| key | default |\n|---|---|\n| `wk` | Mo |\n"
+    out = ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
+    assert "| `wk` | Sa *(set by n; core default: Mo)* |\n" in out

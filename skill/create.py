@@ -111,8 +111,8 @@ validators.register("dependencies", _validate_dependencies)
 def _validate_layer_conventions(skill: Skill) -> list[str]:
     """In a skill that is a layer core (its ``## Extension points`` section holds a table),
     rule IDs (``**TR-3**``) are unique and the table has the ``key | default | meaning``
-    shape: what a layer addresses the core by (:mod:`skill.overlay`). Other skills are not
-    checked.
+    shape, and no ``|`` row there stands outside a table: what a layer addresses the core
+    by (:mod:`skill.overlay`). Other skills are not checked.
 
     >>> from skill.base import SkillMeta
     >>> _validate_layer_conventions(Skill(meta=SkillMeta(name='x', description='y'),

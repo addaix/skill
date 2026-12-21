@@ -110,20 +110,24 @@ def rule_line(rule_id: str, *, literal: bool = True) -> re.Pattern:
     )
 
 
-#: A fence line: any indentation, after any list markers or quote marks (a fence opened
-#: inside a list item, nested lists included); the fence, then its info string.
+#: A fence opener: any indentation, after any list markers or quote marks (SKILL.md
+#: examples nested in lists are fenced so), the fence, its info string.
 _FENCE_OPEN = re.compile(
     r"^(?:[ \t]*(?:[-*+]|\d+[.)]|>)(?=[ \t]))*[ \t]*(?P<fence>`{3,}|~{3,})(?P<info>.*)$"
 )
+#: A closing fence: any indentation, no list marker, nothing after it but spaces.
+_FENCE_CLOSE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})[ \t]*$")
 
 
 def fenced_lines(lines: Sequence[str]) -> set[int]:
-    """The indices of *lines* inside a fenced code block, its fence lines included
-    (as CommonMark: a fence closes on the same character, at least as long, with nothing
-    after it but spaces; an unclosed fence runs to the end; a backtick fence's info string
-    holds no backtick, so ```` ```x``` ```` on one line opens nothing; unlike CommonMark, a
-    fence may be indented any depth or opened on a list item's line, as SKILL.md examples
-    nested in lists are).
+    """The indices of *lines* inside a fenced code block, its fence lines included.
+
+    As CommonMark: a fence closes on the same character, at least as long, with nothing
+    after it but spaces; a backtick fence's info string holds no backtick, so
+    ```` ```x``` ```` on one line opens nothing. A fence opened on a list item's line, in a
+    quote or indented any depth is a fence too. Unlike CommonMark, a fence that never
+    closes hides nothing (it may end with its list item; an indented code block may show a
+    lone fence), so a stray fence line never hides the table or rules after it.
 
     >>> sorted(fenced_lines(["a", "```py", "b", "```", "c"]))
     [1, 2, 3]
@@ -132,26 +136,39 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
     >>> sorted(fenced_lines(["```x```", "y"]))
     []
     >>> sorted(fenced_lines(["~~~", "z"]))
-    [0, 1]
+    []
+    >>> sorted(fenced_lines(["- ```md", "  x", "  ```", "y"]))
+    [0, 1, 2]
+    >>> sorted(fenced_lines(["    ```python", "y"]))
+    []
     """
+    n = len(lines)
+    closes = [_FENCE_CLOSE.match(line) for line in lines]
+    # longest closing fence of each character at index i or after
+    later = {c: [0] * (n + 1) for c in "`~"}
+    for i in range(n - 1, -1, -1):
+        for c in "`~":
+            later[c][i] = later[c][i + 1]
+        m = closes[i]
+        if m:
+            c = m["fence"][0]
+            later[c][i] = max(later[c][i], len(m["fence"]))
     inside: set[int] = set()
     fence = ""
     for i, line in enumerate(lines):
         if fence:
             inside.add(i)
-            m = _FENCE_OPEN.match(line)
-            if (
-                m
-                and m["fence"][0] == fence[0]
-                and len(m["fence"]) >= len(fence)
-                and not m["info"].strip()
-            ):
+            m = closes[i]
+            if m and m["fence"][0] == fence[0] and len(m["fence"]) >= len(fence):
                 fence = ""
             continue
         m = _FENCE_OPEN.match(line)
-        if m and not (m["fence"][0] == "`" and "`" in m["info"]):
-            fence = m["fence"]
-            inside.add(i)
+        if not m or (m["fence"][0] == "`" and "`" in m["info"]):
+            continue
+        if later[m["fence"][0]][i + 1] < len(m["fence"]):
+            continue  # never closed
+        fence = m["fence"]
+        inside.add(i)
     return inside
 
 
@@ -307,8 +324,8 @@ def extension_points(
 def convention_problems(body: str, *, heading: str = EXTENSION_HEADING) -> list[str]:
     """What breaks the conventions a layer addresses a core by, in a skill that is one: a
     skill whose ``## Extension points`` section holds a table. There, a rule ID must open
-    one line only, and the table must have the ``key | default | meaning`` shape. Any
-    other skill (no such section, or a section with no table) is not checked.
+    one line only, and the table must have the ``key | default | meaning`` shape. A
+    ``|`` row in that section outside any table is named. Any other skill is not checked.
 
     >>> ext = "## Extension points\\n\\n| key | default | meaning |\\n|---|---|---|\\n"
     >>> convention_problems(ext + "| `wk` | Mo | week |\\n\\n- **TR-1** a\\n- **TR-1** b\\n")
@@ -537,10 +554,32 @@ def set_values(
     for key, value in values.items():
         if key not in points:
             continue
-        row = points[key]["row"]
-        cells = _split_row(row)
-        cells[1] = f" {value} *(set by {set_by}; core default: {points[key]['default']})* "
-        body = body.replace(row, "|" + "|".join(cells) + "|", 1)
+        cell = f" {value} *(set by {set_by}; core default: {points[key]['default']})* "
+        body = _replace_row(body, points[key]["row"], cell, heading=heading)
+    return body
+
+
+def _replace_row(body: str, row: str, cell: str, *, heading: str) -> str:
+    """*body* with the second cell of *row* replaced by *cell*: the row's own line in the
+    section under *heading*, outside fenced code blocks (never an example of it), every
+    other byte of the row kept, written between single outer pipes."""
+    span = section_span(body, heading)
+    if span is None:
+        return body
+    lines = body[span[0] : span[1]].splitlines(keepends=True)
+    skip = fenced_lines([ln.rstrip("\r\n") for ln in lines])
+    offset = span[0]
+    for i, line in enumerate(lines):
+        text = line.rstrip("\r\n")
+        if i not in skip and text == row:
+            inner = text.strip().strip("|")
+            pipes = [m.start() for m in re.finditer(r"(?<!\\)\|", inner)]
+            if not pipes:
+                return body
+            end = pipes[1] if len(pipes) > 1 else len(inner)
+            new = "|" + inner[: pipes[0] + 1] + cell + inner[end:] + "|"
+            return body[:offset] + new + line[len(text) :] + body[offset + len(line) :]
+        offset += len(line)
     return body
 
 
