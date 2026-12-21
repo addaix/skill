@@ -1,4 +1,4 @@
-> built 2026-12-21 18:33 UTC from fbbd1a2 (master) · skill 0.1.38. Details: build_info.json
+> built 2026-12-21 20:41 UTC from 2144b46 (master) · skill 0.1.39. Details: build_info.json
 
 # index.html.md
 
@@ -2694,7 +2694,7 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-21 18:33 UTC** from commit fbbd1a2 on branch master, for **skill 0.1.38** (from pyproject.toml).
+This documentation was built on **2026-12-21 20:41 UTC** from commit 2144b46 on branch master, for **skill 0.1.39** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -2703,7 +2703,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | fbbd1a2a68a196f44cbf00f0a4af479eef2cba5e |
+| Commit              | 2144b46229479f2adc0b4bfe6934f4a32306a5bb |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2714,9 +2714,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 50870187797                                                                   |
+| Run          | 50893972236                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | fbbd1a2a68a196f44cbf00f0a4af479eef2cba5e (in the history of the built commit) |
+| Event commit | 2144b46229479f2adc0b4bfe6934f4a32306a5bb (in the history of the built commit) |
 
 ## Tools
 
@@ -2741,13 +2741,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.38, the same as the documented version.
+Latest release: 0.1.39, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout fbbd1a2a68a196f44cbf00f0a4af479eef2cba5e
+git checkout 2144b46229479f2adc0b4bfe6934f4a32306a5bb
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
