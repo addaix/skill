@@ -10,7 +10,12 @@ design, say) imports these functions and passes its own parts as keyword argumen
 - ``limits``: ``max_active_items`` (a budget the lint warns past) and ``widening_fields``
   (frontmatter fields a change may only widen with ``approved_by``), with ``widens`` to say
   what widening means for a field;
-- ``marker``: the name in the GENERATED line, so each host recognises its own files.
+- ``finding``: what the lint makes of each problem (the host's own shape, codes and levels),
+  or ``None`` for one the host does not mind;
+- ``verbatim`` and ``tidy``: whether an override goes in exactly as written, and what to do
+  with the body after a removal (:func:`drop_empty_bullets`);
+- ``marker`` and ``comment``: the name in the GENERATED line, so each host recognises its own
+  files (a version after the name may change), and the comment that line is written in.
 
 An overlay is a mapping::
 
@@ -67,6 +72,10 @@ FRONTMATTER_KEYS = ("value", "reason", "origin")
 TOOL_LIST_FIELDS = ("tools", "allowed-tools", "allowed_tools")
 
 Finding = dict  # {"level", "code", "item", "message"}
+
+#: How the GENERATED line opens and closes: in markdown, and in a YAML or TOML file.
+HTML_COMMENT = ("<!--", " -->")
+HASH_COMMENT = ("#", "")
 
 
 # --------------------------------------------------------------------------- locating
@@ -492,6 +501,11 @@ def _limits(limits: Mapping | None) -> dict:
     return {"max_active_items": None, "widening_fields": (), **(limits or {})}
 
 
+def finding(level: str, code: str, item: str | None, message: str) -> Finding:
+    """One problem, as :func:`lint` reports it unless its host says otherwise."""
+    return {"level": level, "code": code, "item": item, "message": message}
+
+
 def lint(
     overlay: Mapping,
     base_body: str,
@@ -500,6 +514,7 @@ def lint(
     limits: Mapping | None = None,
     widens: Callable[[str, Any, Any], bool] = widens,
     extension_heading: str = EXTENSION_HEADING,
+    finding: Callable[[str, str, str | None, str], Any] = finding,
 ) -> list[Finding]:
     """Problems of an overlay against its base: each ``{level, code, item, message}``.
 
@@ -507,12 +522,22 @@ def lint(
     does not (an anchor by quote instead of by rule ID, a mechanic not sent upstream, more
     active items than ``limits["max_active_items"]``, a widening frontmatter change with
     no ``approved_by``).
+
+    ``finding(level, code, item, message)`` makes each problem: a host gives its own to
+    change a level or a code, to return its own type, or to leave a problem out (``None``).
+
+    >>> strict = lambda level, code, item, message: (
+    ...     None if code == "quote-anchor" else f"{code}: {item}")
+    >>> item = {"id": "A-1", "kind": "remove", "anchor": {"quote": "x"}, "reason": "r"}
+    >>> lint({"items": [item]}, "- x\\n", finding=strict)
+    ['no-origin: A-1']
     """
     out: list[Finding] = []
     limits = _limits(limits)
 
     def add(level, code, item, message):
-        out.append({"level": level, "code": code, "item": item, "message": message})
+        if (made := finding(level, code, item, message)) is not None:
+            out.append(made)
 
     points = extension_points(base_body, heading=extension_heading)
     for key in overlay.get("set") or {}:
@@ -520,59 +545,36 @@ def lint(
             add("error", "unknown-extension-point", key,
                 f"the core declares no extension point {key!r}; "
                 f"declared: {sorted(points) or 'none'}")  # fmt: skip
-    seen: dict[str, str] = {}
+    seen: set[str] = set()
     targets: dict[tuple, str] = {}
     for item in overlay.get("items") or []:
-        iid = item.get("id") or "?"
+        no_id = item.get("id") in (None, "")
+        iid = "?" if no_id else item["id"]
         kind = item.get("kind")
-        if iid in seen:
+        written = kind == "add" and item.get("status", "active") == "active"
+        if no_id:
+            add("error" if written else "warning", "no-id", iid,
+                "every item has an id: an added one is written with it")  # fmt: skip
+        elif iid in seen:
             add("error", "duplicate-id", iid, "two items share this id")
-        seen[iid] = iid
+        seen.add(iid)
         if kind not in ITEM_KINDS:
             add("error", "bad-kind", iid, f"kind must be one of {ITEM_KINDS}")
-            continue
-        if not item.get("reason"):
-            add("error", "no-reason", iid, "every item says why (reason)")
         if item.get("status", "active") not in ITEM_STATUSES:
             add("error", "bad-status", iid, f"status must be one of {ITEM_STATUSES}")
+        if item.get("class", "instance") not in ITEM_CLASSES:
+            add("error", "bad-class", iid, f"class must be one of {ITEM_CLASSES}")
+        if not item.get("reason"):
+            add("error", "no-reason", iid, "every item says why (reason)")
         if not item.get("origin"):
             add("warning", "no-origin", iid,
                 "say where the item came from (origin: an issue, a correction)")  # fmt: skip
-        if item.get("class", "instance") not in ITEM_CLASSES:
-            add("error", "bad-class", iid, f"class must be one of {ITEM_CLASSES}")
         if kind in ("add", "override") and not (item.get("text") or "").strip():
             add("error", "no-text", iid, f"a {kind} item needs text")
         if item.get("status", "active") != "active":
             continue
-        if kind == "add":
-            pass
-        elif not (item.get("rule") or (item.get("anchor") or {}).get("quote")):
-            add(
-                "error", "no-target", iid, f"a {kind} item needs a rule ID or an anchor"
-            )
-        elif item.get("rule") and len(rule_line(item["rule"]).findall(base_body)) > 1:
-            add("error", "rule-id-twice", iid,
-                f"the core has {item['rule']} more than once: it must be unique")  # fmt: skip
-        elif locate(base_body, item) is None:
-            add("error", "target-missing", iid,
-                f"target not found in the core: {item.get('rule') or item.get('anchor')}; "
-                "the core changed: re-anchor or retire this item")  # fmt: skip
-        else:
-            key = (item.get("rule"), str(item.get("anchor")))
-            if key in targets:
-                add("error", "target-twice", iid, f"{targets[key]} acts on it too")
-            targets[key] = iid
-            if not item.get("rule"):
-                add("warning", "quote-anchor", iid,
-                    "anchored by quote, not rule ID: fragile when the core is reworded; "
-                    "ask the core for a rule ID or an extension point")  # fmt: skip
-            start, end = locate(base_body, item)
-            if kind == "override" and any(
-                f"`{k}`" in base_body[start:end] for k in points
-            ):
-                add("warning", "override-of-extension", iid,
-                    f"{item.get('rule') or 'this passage'} uses an extension point: "
-                    "set the value instead of overriding the rule")  # fmt: skip
+        if kind in ("override", "remove"):
+            _lint_target(item, iid, base_body, points, targets, add=add)
         if item.get("class") == "mechanic" and item.get("forwarded") in (None, "no"):
             add("warning", "not-forwarded", iid,
                 "a mechanic (useful to every user of the core) belongs upstream: "
@@ -582,26 +584,55 @@ def lint(
         add("warning", "overlay-budget", "items",
             f"{len(active(overlay))} active items (budget {budget}); "
             "consolidate them, or send mechanics upstream")  # fmt: skip
-    out += _lint_frontmatter(overlay, base_meta or {}, limits, widens)
+    _lint_frontmatter(overlay, base_meta or {}, limits, widens, add=add)
     return out
 
 
-def _lint_frontmatter(overlay, base_meta, limits, widens) -> list[Finding]:
-    out = []
+def _lint_target(item, iid, base_body, points, targets, *, add) -> None:
+    """What an active override or removal acts on: there, once, and by a rule ID."""
+    kind, rule = item["kind"], item.get("rule")
+    target = rule or (item.get("anchor") or {}).get("quote")
+    found = None
+    if not target:
+        add("error", "no-target", iid, f"a {kind} item needs a rule ID or an anchor")
+        return
+    if rule and len(rule_line(rule).findall(base_body)) > 1:
+        add("error", "rule-id-twice", iid,
+            f"the core has {rule} more than once: it must be unique")  # fmt: skip
+    elif (found := locate(base_body, item)) is None:
+        add("error", "target-missing", iid,
+            f"target not found in the core: {rule or item.get('anchor')}; "
+            "the core changed: re-anchor or retire this item")  # fmt: skip
+    key = (rule, str(item.get("anchor")))
+    if key in targets:
+        add("error", "target-twice", iid, f"{targets[key]} acts on it too")
+    targets[key] = iid
+    if found is None:
+        return
+    if not rule:
+        add("warning", "quote-anchor", iid,
+            "anchored by quote, not rule ID: fragile when the core is reworded; "
+            "ask the core for a rule ID or an extension point")  # fmt: skip
+    start, end = found
+    if kind == "override" and any(f"`{k}`" in base_body[start:end] for k in points):
+        add("warning", "override-of-extension", iid,
+            f"{rule or 'this passage'} uses an extension point: "
+            "set the value instead of overriding the rule")  # fmt: skip
+
+
+def _lint_frontmatter(overlay, base_meta, limits, widens, *, add) -> None:
     for field, change in (overlay.get("frontmatter") or {}).items():
         at = f"frontmatter.{field}"
         if not isinstance(change, Mapping) or "value" not in change:
-            out.append({"level": "error", "code": "frontmatter-shape", "item": at,
-                        "message": f"{at} needs {', '.join(FRONTMATTER_KEYS)}"})  # fmt: skip
+            needed = ", ".join(FRONTMATTER_KEYS)
+            add("error", "frontmatter-shape", at, f"{at} needs {needed}")
             continue
         if not change.get("reason"):
-            out.append({"level": "error", "code": "no-reason", "item": at,
-                        "message": "every frontmatter change says why (reason)"})  # fmt: skip
+            add("error", "no-reason", at, "every frontmatter change says why (reason)")
         if _held(field, change, base_meta, limits, widens):
-            out.append({"level": "warning", "code": "needs-approval", "item": at,
-                        "message": f"{at} widens what the result may do; not applied "
-                        "until it carries `approved_by`"})  # fmt: skip
-    return out
+            add("warning", "needs-approval", at,
+                f"{at} widens what the result may do; not applied "
+                "until it carries `approved_by`")  # fmt: skip
 
 
 def _held(field, change, base_meta, limits, widens) -> bool:
@@ -667,6 +698,21 @@ def _with_cell(row: str, cell: str) -> str:
     return "|" + inner[: pipes[0] + 1] + cell + inner[end:] + "|"
 
 
+def drop_empty_bullets(body: str) -> str:
+    """*body* without the lines that hold only a bullet or a full stop, as removing the
+    words of a whole list item leaves them (a line inside a code fence is kept).
+
+    >>> drop_empty_bullets("- a\\n- \\n- .\\n- b\\n")
+    '- a\\n- b\\n'
+    """
+    lines = _lines(body, keepends=True)
+    skip = fenced_lines([ln.rstrip("\r\n") for ln in lines])
+    left = {"-", "*", "+", ".", "- .", "* .", "+ ."}
+    return "".join(
+        ln for i, ln in enumerate(lines) if i in skip or ln.strip() not in left
+    )
+
+
 def apply(
     base_body: str,
     overlay: Mapping,
@@ -675,10 +721,22 @@ def apply(
     item_format: Callable[[Mapping], str] = bold_id_item,
     set_by: str | None = None,
     extension_heading: str = EXTENSION_HEADING,
+    verbatim: bool = False,
+    tidy: Callable[[str], str] | None = None,
 ) -> str:
     """The base body with the overlay's values set and its active items applied; added items
     go, one line each (*item_format*), under ``## additions_heading`` at the end (default:
-    the overlay's ``additions_heading``, else ``Added by <its name>``)."""
+    the overlay's ``additions_heading``, else ``Added by <its name>``).
+
+    An override's text takes the place of its target with the target's line end and list
+    marker; ``verbatim`` puts it in exactly as written. ``tidy`` is given the body after
+    each removal (:func:`drop_empty_bullets`; by default nothing more is done).
+
+    >>> base = "- One.\\n- Two.\\n"
+    >>> two = {"id": "A-1", "kind": "remove", "anchor": {"quote": "Two."}}
+    >>> apply(base, {"items": [two]}), apply(base, {"items": [two]}, tidy=drop_empty_bullets)
+    ('- One.\\n- \\n', '- One.\\n')
+    """
     name = overlay.get("name", "this layer")
     body = set_values(
         base_body,
@@ -695,6 +753,9 @@ def apply(
         span = locate(body, item)
         if span is None:
             continue  # lint reports it; a host refuses to render before this
+        if kind == "override" and verbatim:
+            body = body[: span[0]] + (item.get("text") or "") + body[span[1] :]
+            continue
         new = (item.get("text") or "").rstrip("\n") if kind == "override" else ""
         old = body[span[0] : span[1]]
         if new and old.endswith("\n"):
@@ -707,6 +768,8 @@ def apply(
             bullet = old[: len(old) - len(old.lstrip())] + old.lstrip()[:2]
             new = new if new.lstrip().startswith(("-", "*")) else bullet + new
         body = body[: span[0]] + new + body[span[1] :]
+        if tidy and kind == "remove":
+            body = tidy(body)
     body = body.rstrip("\n") + "\n"
     if adds:
         heading = (
@@ -746,11 +809,22 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+#: A version a host may write after its name in the marker (``0.1.2``, ``2``, ``0+local``).
+_VERSION = r" v?\d+(?:(?:\.\d+)+[^\s;]*|\+[^\s;]+)?"
+
+
 def mark_pattern(marker: str) -> re.Pattern:
-    """The GENERATED line a host with *marker* writes (an HTML comment)."""
-    return re.compile(
-        rf"<!-- GENERATED by {re.escape(marker)}; sha256=([0-9a-f]{{64}})\. [^\n]*-->"
-    )
+    """The GENERATED line a host with *marker* writes, as an HTML comment or a ``#`` one,
+    whatever version stands after its name: a file stamped by ``mytool 0.1`` is still its own
+    after an upgrade. So a host's name must not itself end in a number standing alone. The
+    digest is group 1 or group 2.
+
+    >>> bool(mark_pattern("mytool 0.2").search(stamp("a: 1\\n", marker="mytool 0.1", source="x")))
+    True
+    """
+    name = re.escape(re.sub(rf"{_VERSION}$", "", marker))
+    line = rf"GENERATED by {name}(?:{_VERSION})?; sha256=([0-9a-f]{{64}})\. [^\n]*"
+    return re.compile(rf"<!-- {line}-->|^# {line}", re.MULTILINE)
 
 
 def _front_matter_end(content: str) -> int:
@@ -761,10 +835,24 @@ def _front_matter_end(content: str) -> int:
     return 0
 
 
-def stamp(content: str, *, marker: str, source: str) -> str:
+def stamp(
+    content: str,
+    *,
+    marker: str,
+    source: str,
+    comment: tuple[str, str] = HTML_COMMENT,
+) -> str:
     """*content* with the GENERATED line after its frontmatter: the digest of *content*,
-    and *source* (what to change instead of this file)."""
-    line = f"<!-- GENERATED by {marker}; sha256={sha256_text(content)}. Do not edit: {source} -->"
+    and *source* (what to change instead of this file), in *comment*
+    (:data:`HASH_COMMENT` for a YAML or TOML file; the stamp is read back in these two
+    forms only)."""
+    if tuple(comment) not in (HTML_COMMENT, HASH_COMMENT):
+        raise ValueError(f"comment must be HTML_COMMENT or HASH_COMMENT, not {comment}")
+    opens, closes = comment
+    line = (
+        f"{opens} GENERATED by {marker}; sha256={sha256_text(content)}. "
+        f"Do not edit: {source}{closes}"
+    )
     end = _front_matter_end(content)
     return content[:end] + line + "\n" + content[end:]
 
@@ -776,7 +864,7 @@ def unstamp(text: str, *, marker: str) -> tuple[str | None, str]:
         return None, text
     start, end = m.span()
     end += 1 if text[end : end + 1] == "\n" else 0
-    return m.group(1), text[:start] + text[end:]
+    return m.group(1) or m.group(2), text[:start] + text[end:]
 
 
 def file_status(path: str | Path, *, marker: str) -> str:
