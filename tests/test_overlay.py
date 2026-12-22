@@ -465,3 +465,103 @@ def test_a_stamp_is_written_only_as_it_can_be_read():
         ov.stamp("a\n", marker="tool", source="s", comment=("//", ""))
     quoted = "x " + ov.stamp("a\n", marker="tool", source="s", comment=ov.HASH_COMMENT)
     assert ov.unstamp(quoted, marker="tool") == (None, quoted)
+
+
+def _override(base, text, rule="DC-2"):
+    item = {"id": "A-1", "kind": "override", "rule": rule, "text": text}
+    return ov.apply(base, {"items": [item]})
+
+
+@pytest.mark.parametrize(
+    "marker", ["- ", "* ", "+ ", "-   ", "2. ", "12) ", "  - ", "\t* ", ""]
+)
+@pytest.mark.parametrize("eol", ["\n", "\r\n", "\r"])
+def test_an_override_keeps_the_marker_and_the_line_end_of_its_rule(marker, eol):
+    base = f"{marker}**DC-1** One.{eol}{marker}**DC-2** Two.{eol}{marker}**DC-3** Three.\n"
+    expected = base.replace("Two.", "New two.")
+    assert _override(base, "**DC-2** New two.") == expected
+    assert _override(base, "**DC-2** New two.\n") == expected
+    assert _override(base, "**DC-2** New two.\r\n") == expected
+
+
+def test_an_override_with_a_marker_of_its_own_keeps_that_one():
+    base = "- **DC-1** One.\n- **DC-2** Two.\n"
+    for new in ("* **DC-2** New.", "2. **DC-2** New.", "- New.", "\n- New."):
+        assert _override(base, new) == f"- **DC-1** One.\n{new}\n"
+    assert _override(base, "*New* two.") == "- **DC-1** One.\n- *New* two.\n"
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n", "\r"])
+def test_every_listed_rule_has_its_own_span(eol):
+    lines = ["# T", "- **TR-1** one", "  more", "1. **TR-2** two", "", "**TR-3** three"]
+    lines += ["", "```", "- **TR-4** an example", "```", "- **TR-4** four", "text"]
+    body = eol.join(lines) + eol
+    spans = {rid: ov.rule_span(body, rid) for rid in ov.rule_ids(body)}
+    assert {rid: body[a:b] for rid, (a, b) in spans.items()} == {
+        "TR-1": f"- **TR-1** one{eol}  more{eol}",
+        "TR-2": f"1. **TR-2** two{eol}",
+        "TR-3": f"**TR-3** three{eol}",
+        "TR-4": f"- **TR-4** four{eol}text{eol}",
+    }
+    assert ov.rule_span(body, "TR-9") is None
+
+
+def test_a_rule_shown_only_in_an_example_is_no_target():
+    assert ov.rule_span("```\n- **TR-1** an example\n```\n", "TR-1") is None
+
+
+@pytest.mark.parametrize("kind", ["override", "remove"])
+def test_a_rule_goes_with_its_own_code_block_and_the_next_one_is_found(kind):
+    code = "  ```sh\n  # a comment\n\n  - x\n  ```\n"
+    base = f"- **TR-1** one\n{code}- **TR-2** two\n\n```\ny\n```\n"
+    first = {"id": "A-1", "kind": kind, "rule": "TR-1", "text": "**TR-1** n1"}
+    second = {"id": "A-2", "kind": "override", "rule": "TR-2", "text": "**TR-2** n2"}
+    out = ov.apply(base, {"items": [first, second]})
+    left = "- **TR-1** n1\n" if kind == "override" else ""
+    assert out == f"{left}- **TR-2** n2\n\n```\ny\n```\n"
+
+
+def test_a_rule_shown_in_an_example_is_no_second_one_to_the_lint():
+    base = "```\n- **TR-1** an example\n```\n\n- **TR-1** one\n"
+    item = {"id": "A-1", "kind": "override", "rule": "TR-1", "text": "**TR-1** new"}
+    found = ov.lint({"name": "x", "items": [item]}, base_body=base)
+    assert not {"rule-id-twice", "target-missing"} & {f["code"] for f in found}
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "- ```sh\n  keep me\n  ```\n- **TR-2** two\n",  # an item that opens with a fence
+        "1. ```sh\n   keep me\n   ```\n",
+        "- **TR-2** two\n  ```sh\n  y\n  ```\n- **TR-3** three\n",
+    ],
+)
+@pytest.mark.parametrize("code", ["", "  ```sh\n  x\n  ```\n", "  ```sh\n  x\n"])
+def test_a_rule_never_takes_the_item_after_it(code, after):
+    rule = f"- **TR-1** one\n{code}"
+    a, b = ov.rule_span(rule + after, "TR-1")
+    assert (rule + after)[a:b] == rule
+
+
+def test_a_code_block_at_the_margin_right_under_a_rule_goes_with_it():
+    rule = "- **TR-1** one\n```\n- x\n\n- **TR-9** an example\n```\n"
+    a, b = ov.rule_span(rule + "- **TR-2** two\n", "TR-1")
+    assert (a, b) == (0, len(rule))
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "- **TR-1** one\n  ```sh\n  x\n```\n",  # its fence closed at the margin
+        "- **TR-1** one\n  ```sh\n  cat <<E\nx\nE\n  ```\n",
+        "**TR-1** one\n  ```sh\nx\n  ```\n",
+        "- **TR-1** one\n```md\n- ```sh\n```\n",
+        "- **TR-1** one\n```\nc\n```\n  ```sh\n  x\n",  # a second one that never closes
+    ],
+)
+def test_a_rule_goes_with_all_of_its_code_and_no_more(rule):
+    mark = "- " if rule.startswith("- ") else ""
+    body = f"{rule}{mark}**TR-2** two\n  ```sh\n  y\n  ```\n"
+    assert ov.rule_span(body, "TR-1") == (0, len(rule))
+    if "TR-2" in ov.rule_ids(body):  # else a fence that never closes hides it from all
+        assert ov.rule_span(body, "TR-2") == (len(rule), len(body))

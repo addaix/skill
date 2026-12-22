@@ -110,12 +110,18 @@ def section_span(body: str, heading: str | None) -> tuple[int, int] | None:
     return (start, len(body)) if start is not None else None
 
 
+#: What makes a line a list item: a bullet or a number, then a blank (``**TR-1**`` opens with
+#: bold text, not with a bullet).
+_ITEM_MARKER = r"(?:[-*+]|\d+[.)])[ \t]+"
+_MARKED = re.compile(rf"[ \t]*{_ITEM_MARKER}")
+
+
 def rule_line(rule_id: str, *, literal: bool = True) -> re.Pattern:
     """A line that opens with the bold rule ID (a list item, a numbered item or a paragraph).
     *literal*: *rule_id* is one ID; ``False``: it is a pattern (:data:`RULE_ID`: any ID)."""
     rid = re.escape(rule_id) if literal else rule_id
     return re.compile(
-        rf"^(?P<indent>[ \t]*)(?:[-*+][ \t]+|\d+[.)][ \t]+)?\*\*(?P<id>{rid})\*\*",
+        rf"^(?P<indent>[ \t]*)(?:{_ITEM_MARKER})?\*\*(?P<id>{rid})\*\*",
         re.MULTILINE,
     )
 
@@ -181,7 +187,10 @@ class _Fence:
                 close
                 and close["fence"][0] == self.char
                 and len(close["fence"]) >= self.length
-                and indent < self.col + _TAB  # deeper, it is a line of the code
+                # deeper, it is a line of the code; counted from the opener's own column, for
+                # the sake of list items, so an opener indented one to three spaces is closed
+                # by a fence line that far in, where Markdown would read it as code
+                and indent < self.col + _TAB
             ):
                 return j, True
             if indent < self.floor:
@@ -215,7 +224,13 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
     >>> sorted(fenced_lines(["> ```md", "> x", "> ```", "y"]))
     [0, 1, 2]
     """
-    inside: set[int] = set()
+    return {i for block in _code_blocks(lines) for i in block}
+
+
+def _code_blocks(lines: Sequence[str]) -> list[range]:
+    """The fenced code blocks of *lines*, each the range of its lines, as
+    :func:`fenced_lines` reads them."""
+    blocks: list[range] = []
     # an unclosed fence: how far it was looked for, and its length. A like one opened before
     # that line, as long or longer, is not closed either, so a run of stray openers is read
     # once, not once from each of them
@@ -236,9 +251,9 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
             unclosed[like] = (end, fence.length)
             i += 1
             continue
-        inside.update(range(i, end + 1))
+        blocks.append(range(i, end + 1))
         i = end + 1
-    return inside
+    return blocks
 
 
 def rule_ids(body: str) -> list[str]:
@@ -262,8 +277,21 @@ def rule_ids(body: str) -> list[str]:
     ]
 
 
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _rule_lines(body: str, rule_id: str) -> list[int]:
+    """The numbers of the lines that open with *rule_id*, outside fenced code blocks."""
+    lines, pattern = _lines(body), rule_line(rule_id)
+    found = [i for i, line in enumerate(lines) if pattern.match(line)]
+    skip = fenced_lines(lines) if found else ()
+    return [i for i in found if i not in skip]
+
+
 def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
-    """Span of the rule whose line starts ``**<rule_id>**``, through its continuation lines.
+    """Span of the rule whose line starts ``**<rule_id>**``, through its continuation lines:
+    the first such line that :func:`rule_ids` lists, so not an example in a code block.
 
     >>> b = "- **TR-1** one\\n  more\\n- **TR-2** two\\n"
     >>> s = rule_span(b, "TR-1"); b[s[0]:s[1]]
@@ -271,25 +299,35 @@ def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
     >>> rule_span(b, "TR-9") is None
     True
     """
-    m = rule_line(rule_id).search(body)
-    if not m:
+    at = _rule_lines(body, rule_id)
+    if not at:
         return None
-    start, indent = m.start(), len(m["indent"])
-    end = body.find("\n", start)
-    end = len(body) if end < 0 else end + 1
-    while end < len(body):
-        nxt = body.find("\n", end)
-        line = body[end : (len(body) if nxt < 0 else nxt)]
+    lines = _lines(body, keepends=True)
+    texts = [ln.rstrip("\r\n") for ln in lines]
+    first = at[0]
+    indent = len(rule_line(rule_id).match(texts[first])["indent"])
+    last = first + 1
+    # the lines of the rule's own code go with it, whatever they look like, or half a fence
+    # would stay behind: those of a block at the margin, but for its first; those of a block
+    # in the item only while they are in it, as one that never closes ends with the item
+    code = {
+        i: _indent(texts[block[0]]) > indent
+        for block in _code_blocks(texts)
+        for i in block[1:]
+    }
+    for i, line in enumerate(texts[first + 1 :], first + 1):
         stripped = line.lstrip()
-        new_item = re.match(r"([-*+]|\d+[.)])\s", stripped) and (
-            len(line) - len(stripped) <= indent
-        )
-        if not stripped or heading_level(stripped) or new_item:
+        outside = len(line) - len(stripped) <= indent
+        if i in code and not (code[i] and outside and stripped):
+            last += 1
+            continue
+        if not stripped or heading_level(stripped):
             break
-        if len(line) - len(stripped) <= indent and "**" in stripped[:4]:
+        if outside and (_MARKED.match(stripped) or "**" in stripped[:4]):
             break
-        end = len(body) if nxt < 0 else nxt + 1
-    return start, end
+        last += 1
+    start = sum(map(len, lines[:first]))
+    return start, start + sum(map(len, lines[first:last]))
 
 
 def locate(body: str, item: Mapping) -> tuple[int, int] | None:
@@ -620,7 +658,7 @@ def _lint_target(item, iid, base_body, points, targets, *, add) -> None:
         add("error", "no-target", iid,
             f"a {kind} item needs a rule ID (text) or an anchor (anchor: {{quote: ...}})")  # fmt: skip
         return
-    if rule and len(rule_line(rule).findall(base_body)) > 1:
+    if rule and len(_rule_lines(base_body, rule)) > 1:
         add("error", "rule-id-twice", iid,
             f"the core has {rule} more than once: it must be unique")  # fmt: skip
     elif (found := locate(base_body, item)) is None:
@@ -780,17 +818,14 @@ def apply(
         if kind == "override" and verbatim:
             body = body[: span[0]] + (item.get("text") or "") + body[span[1] :]
             continue
-        new = (item.get("text") or "").rstrip("\n") if kind == "override" else ""
+        new = (item.get("text") or "").rstrip("\r\n") if kind == "override" else ""
         old = body[span[0] : span[1]]
-        if new and old.endswith("\n"):
-            new += "\n"
-        if (
-            kind == "override"
-            and item.get("rule")
-            and old.lstrip().startswith(("-", "*"))
-        ):
-            bullet = old[: len(old) - len(old.lstrip())] + old.lstrip()[:2]
-            new = new if new.lstrip().startswith(("-", "*")) else bullet + new
+        if new:
+            new += old[len(old.rstrip("\r\n")) :]
+        marked = _MARKED.match(new.lstrip("\r\n"))
+        if kind == "override" and item.get("rule") and not marked:
+            marker = _MARKED.match(old)
+            new = (marker[0] if marker else "") + new
         body = body[: span[0]] + new + body[span[1] :]
         if tidy and kind == "remove":
             body = tidy(body)
