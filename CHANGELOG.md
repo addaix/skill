@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.46] - 2026-12-22
+
+- An override keeps its rule's list marker and line end, and a rule is found whatever the line ends ([#71](https://github.com/addaix/skill/issues/71), [#65](https://github.com/addaix/skill/issues/65)) ([#72](https://github.com/addaix/skill/pull/72))
+
 ## [0.1.45] - 2026-12-22
 
 - The overlay lint names malformed anchors, ids and rules; a stamp survives any version of its host ([#69](https://github.com/addaix/skill/issues/69)) ([#70](https://github.com/addaix/skill/pull/70))
