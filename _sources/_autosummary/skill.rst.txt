@@ -35,5 +35,6 @@
    search
    stores
    translate
+   tree
    util
    wheel

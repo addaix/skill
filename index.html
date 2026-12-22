@@ -100,6 +100,7 @@
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.search.html">skill.search</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.stores.html">skill.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.translate.html">skill.translate</a></li>
+<li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.tree.html">skill.tree</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.util.html">skill.util</a></li>
 <li class="toctree-l3"><a class="reference internal" href="_autosummary/skill.wheel.html">skill.wheel</a></li>
 </ul>
@@ -194,6 +195,7 @@ skills directory.</p>
 </span><span id="line-2"><span class="n">skill</span> <span class="n">layer</span><span class="o">-</span><span class="n">check</span> <span class="n">acme</span><span class="o">-</span><span class="n">dates</span><span class="o">/</span>     <span class="c1"># current | stale | broken | hand-edited | unrendered</span>
 </span></code></pre></div>
 </div>
+<p>The render also writes <code class="docutils literal notranslate"><span class="pre">.skill-layer.json</span></code> beside the <code class="docutils literal notranslate"><span class="pre">SKILL.md</span></code>: the core’s name and fingerprint, and the files copied from it, so the next render can remove those the core dropped. Commit it with the rest of the folder. <code class="docutils literal notranslate"><span class="pre">skill</span> <span class="pre">install</span></code> (unless forced) and <code class="docutils literal notranslate"><span class="pre">skill</span> <span class="pre">uninstall</span></code> leave a layer’s own folder alone. A layer rendered by an earlier version has no such file yet, so it reads <code class="docutils literal notranslate"><span class="pre">stale</span></code> once and is not protected until you render it again.</p>
 <p>The core addresses its variation points by key: an <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Extension</span> <span class="pre">points</span></code> table (key, default, meaning) and rule IDs (a rule line starting <code class="docutils literal notranslate"><span class="pre">**DC-2**</span></code>). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a <code class="docutils literal notranslate"><span class="pre">class:</span> <span class="pre">mechanic</span></code> item not sent upstream (<code class="docutils literal notranslate"><span class="pre">forwarded</span></code>). <code class="docutils literal notranslate"><span class="pre">skill</span> <span class="pre">validate</span></code> checks, in a skill whose <code class="docutils literal notranslate"><span class="pre">##</span> <span class="pre">Extension</span> <span class="pre">points</span></code> section holds a table (a layer core), that rule IDs are unique outside code fences and that the table has the key | default | meaning shape; other skills are not checked. The SKILL.md host does not apply a <code class="docutils literal notranslate"><span class="pre">frontmatter:</span></code> block, and its lint says so. See <code class="docutils literal notranslate"><span class="pre">skill.layer</span></code>.</p>
 <p>The engine itself is host-agnostic, in <code class="docutils literal notranslate"><span class="pre">skill.overlay</span></code>, so another renderer with the same base-plus-overlay design (a role agent rendered from a base and a project’s overlay, say) can build on <code class="docutils literal notranslate"><span class="pre">apply</span></code>, <code class="docutils literal notranslate"><span class="pre">lint</span></code>, <code class="docutils literal notranslate"><span class="pre">apply_frontmatter</span></code> and <code class="docutils literal notranslate"><span class="pre">stamp</span></code>. It is not yet a drop-in replacement for an existing renderer’s own copy: lint codes, override whitespace and a versioned marker still differ (#60). Its own parts go in as keyword arguments: <code class="docutils literal notranslate"><span class="pre">additions_heading</span></code>, <code class="docutils literal notranslate"><span class="pre">item_format</span></code>, <code class="docutils literal notranslate"><span class="pre">limits</span></code> (<code class="docutils literal notranslate"><span class="pre">max_active_items</span></code>, <code class="docutils literal notranslate"><span class="pre">widening_fields</span></code>: a <code class="docutils literal notranslate"><span class="pre">frontmatter:</span></code> change that widens one of them is held until it carries <code class="docutils literal notranslate"><span class="pre">approved_by</span></code>) and the <code class="docutils literal notranslate"><span class="pre">marker</span></code> of its GENERATED line.</p>
 </section>
@@ -340,7 +342,7 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 
 </section>
 </section>
-<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 05:17 UTC from <a href="https://github.com/addaix/skill/commit/9d9589db793f66c360aaef14b7773aee5906ff35">9d9589d</a> (master) · skill 0.1.41 · <a href="about-this-build.html">about this build</a></p>
+<p class="epythet-provenance" style="font-size:.8em;opacity:.65;margin-top:2.5em;text-align:right">built 2026-12-22 05:50 UTC from <a href="https://github.com/addaix/skill/commit/96977fb219a1cbda124051e8547433dc12994d77">96977fb</a> (master) · skill 0.1.42 · <a href="about-this-build.html">about this build</a></p>
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
 <ul>
@@ -370,7 +372,7 @@ a thin wrapper over the <code class="docutils literal notranslate"><span class="
 </div>
 </footer>
 </div>
-<script src="_static/documentation_options.js?v=3203cd3c"></script>
+<script src="_static/documentation_options.js?v=05fb4756"></script>
 <script src="_static/doctools.js?v=fd6eb6e6"></script>
 <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="_static/clipboard.min.js?v=a7894cd8"></script>

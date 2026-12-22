@@ -86,5 +86,6 @@ True
 | [`search`](skill.search.html.md#skill.search)(query, \*[, max_results, local_only, ...]) | Search for skills across local index and remote backends.                                |
 | [`stores`](skill.stores.html.md#module-skill.stores)                                     | Storage layer: LocalSkillStore and SourcedSkillStore via dol.                            |
 | [`translate`](skill.translate.html.md#module-skill.translate)                               | Format translators: SKILL.md <-> agent-specific formats.                                 |
+| [`tree`](skill.tree.html.md#module-skill.tree)                                         | The files of a skill folder and one digest over them, for whoever copies skills.         |
 | [`util`](skill.util.html.md#module-skill.util)                                         | Pure helpers with zero internal imports.                                                 |
 | [`wheel`](skill.wheel.html.md#module-skill.wheel)                                       | The `wheel-included-skills` placement method: a tested build recipe.                     |

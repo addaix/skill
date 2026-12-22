@@ -189,7 +189,9 @@ The rendered `SKILL.md` text (stamped) for `overlay` over the core in `core_dir`
 Render `skill_dir/SKILL.md` from its `overlay.yaml` and the core.
 
 Refuses (`status: "refused"`) when the lint finds an error, or when the existing
-SKILL.md was edited by hand (unless `force`). Returns `{status, path, findings}`.
+SKILL.md was edited by hand (unless `force`). A file in the way of one of the core’s
+raises `FileExistsError`; `force` replaces it, and `replaced` names it. Returns
+`{status, path, findings}`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)

@@ -6,6 +6,7 @@ Pure helpers with zero internal imports.
 
 | [`INSTALL_MARKER`](#skill.util.INSTALL_MARKER)   | The marker file `skill.install` writes into each copy it makes (never shipped).   |
 |-------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| [`LAYER_MARKER`](#skill.util.LAYER_MARKER)     | The marker file `skill.layer` writes beside the SKILL.md it renders.              |
 
 ### Functions
 
@@ -22,6 +23,11 @@ Pure helpers with zero internal imports.
 ### skill.util.INSTALL_MARKER *= '.skill-install.json'*
 
 The marker file `skill.install` writes into each copy it makes (never shipped).
+
+### skill.util.LAYER_MARKER *= '.skill-layer.json'*
+
+The marker file `skill.layer` writes beside the SKILL.md it renders. Not the install
+marker: the folder holds the layer’s own source, so it is never an installed copy.
 
 ### *class* skill.util.ParsedKey(owner, name)
 

@@ -29,10 +29,11 @@
 - [skill.search](_autosummary/skill.search.html.md): Search for skills across local index and remote backends.
 - [skill.stores](_autosummary/skill.stores.html.md): Storage layer: LocalSkillStore and SourcedSkillStore via dol.
 - [skill.translate](_autosummary/skill.translate.html.md): Format translators: SKILL.md &lt;-&gt; agent-specific formats.
+- [skill.tree](_autosummary/skill.tree.html.md): The files of a skill folder and one digest over them, for whoever copies skills.
 - [skill.util](_autosummary/skill.util.html.md): Pure helpers with zero internal imports.
 - [skill.wheel](_autosummary/skill.wheel.html.md): The wheel-included-skills placement method: a tested build recipe.
 - [For AI agents](ai-agents.html.md): skill ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 05:17 UTC from commit 9d9589d on branch master, for skill...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-22 05:50 UTC from commit 96977fb on branch master, for skill...
 
 ## Optional
 

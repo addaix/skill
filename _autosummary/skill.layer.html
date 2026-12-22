@@ -101,6 +101,7 @@
 <li class="toctree-l3"><a class="reference internal" href="skill.search.html">skill.search</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.stores.html">skill.stores</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.translate.html">skill.translate</a></li>
+<li class="toctree-l3"><a class="reference internal" href="skill.tree.html">skill.tree</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.util.html">skill.util</a></li>
 <li class="toctree-l3"><a class="reference internal" href="skill.wheel.html">skill.wheel</a></li>
 </ul>
@@ -367,7 +368,9 @@ block (the core’s tool list is never widened), so an overlay with one is refus
 <span class="sig-prename descclassname"><span class="pre">skill.layer.</span></span><span class="sig-name descname"><span class="pre">render_skill</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">skill_dir</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">search_dirs</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">write</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/layer.html#render_skill"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.layer.render_skill" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.layer.render_skill'">¶</a></dt>
 <dd><p>Render <code class="docutils literal notranslate"><span class="pre">skill_dir/SKILL.md</span></code> from its <code class="docutils literal notranslate"><span class="pre">overlay.yaml</span></code> and the core.</p>
 <p>Refuses (<code class="docutils literal notranslate"><span class="pre">status:</span> <span class="pre">"refused"</span></code>) when the lint finds an error, or when the existing
-SKILL.md was edited by hand (unless <code class="docutils literal notranslate"><span class="pre">force</span></code>). Returns <code class="docutils literal notranslate"><span class="pre">{status,</span> <span class="pre">path,</span> <span class="pre">findings}</span></code>.</p>
+SKILL.md was edited by hand (unless <code class="docutils literal notranslate"><span class="pre">force</span></code>). A file in the way of one of the core’s
+raises <code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code>; <code class="docutils literal notranslate"><span class="pre">force</span></code> replaces it, and <code class="docutils literal notranslate"><span class="pre">replaced</span></code> names it. Returns
+<code class="docutils literal notranslate"><span class="pre">{status,</span> <span class="pre">path,</span> <span class="pre">findings}</span></code>.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" rel="nofollow noopener" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a></span></p>
@@ -403,7 +406,7 @@ SKILL.md was edited by hand (unless <code class="docutils literal notranslate"><
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=3203cd3c"></script>
+<script src="../_static/documentation_options.js?v=05fb4756"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

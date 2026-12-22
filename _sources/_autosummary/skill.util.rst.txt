@@ -9,6 +9,7 @@ skill.util
    .. autosummary::
    
       INSTALL_MARKER
+      LAYER_MARKER
    
    .. rubric:: Functions
 

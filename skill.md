@@ -1,4 +1,4 @@
-> built 2026-12-22 05:17 UTC from 9d9589d (master) · skill 0.1.41. Details: build_info.json
+> built 2026-12-22 05:50 UTC from 96977fb (master) · skill 0.1.42. Details: build_info.json
 
 # index.html.md
 
@@ -80,6 +80,8 @@ items:
 skill layer-render acme-dates/    # writes acme-dates/SKILL.md (stamped GENERATED)
 skill layer-check acme-dates/     # current | stale | broken | hand-edited | unrendered
 ```
+
+The render also writes `.skill-layer.json` beside the `SKILL.md`: the core’s name and fingerprint, and the files copied from it, so the next render can remove those the core dropped. Commit it with the rest of the folder. `skill install` (unless forced) and `skill uninstall` leave a layer’s own folder alone. A layer rendered by an earlier version has no such file yet, so it reads `stale` once and is not protected until you render it again.
 
 The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). `skill validate` checks, in a skill whose `## Extension points` section holds a table (a layer core), that rule IDs are unique outside code fences and that the table has the key | default | meaning shape; other skills are not checked. The SKILL.md host does not apply a `frontmatter:` block, and its lint says so. See `skill.layer`.
 
@@ -302,6 +304,7 @@ True
 | [`search`](_autosummary/skill.search.html.md#skill.search)(query, \*[, max_results, local_only, ...]) | Search for skills across local index and remote backends.                                |
 | [`stores`](_autosummary/skill.stores.html.md#module-skill.stores)                                     | Storage layer: LocalSkillStore and SourcedSkillStore via dol.                            |
 | [`translate`](_autosummary/skill.translate.html.md#module-skill.translate)                               | Format translators: SKILL.md <-> agent-specific formats.                                 |
+| [`tree`](_autosummary/skill.tree.html.md#module-skill.tree)                                         | The files of a skill folder and one digest over them, for whoever copies skills.         |
 | [`util`](_autosummary/skill.util.html.md#module-skill.util)                                         | Pure helpers with zero internal imports.                                                 |
 | [`wheel`](_autosummary/skill.wheel.html.md#module-skill.wheel)                                       | The `wheel-included-skills` placement method: a tested build recipe.                     |
 
@@ -1433,7 +1436,9 @@ The rendered `SKILL.md` text (stamped) for `overlay` over the core in `core_dir`
 Render `skill_dir/SKILL.md` from its `overlay.yaml` and the core.
 
 Refuses (`status: "refused"`) when the lint finds an error, or when the existing
-SKILL.md was edited by hand (unless `force`). Returns `{status, path, findings}`.
+SKILL.md was edited by hand (unless `force`). A file in the way of one of the core’s
+raises `FileExistsError`; `force` replaces it, and `replaced` names it. Returns
+`{status, path, findings}`.
 
 * **Return type:**
   [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
@@ -2354,6 +2359,48 @@ portability check) read it without translating anything.
 Registry of format translators (Skill -> target format string).
 
 
+# _autosummary/skill.tree.html.md
+
+# skill.tree
+
+The files of a skill folder and one digest over them, for whoever copies skills.
+
+`skill.install` recognises its own copies by this digest, and `skill.layer` tells by it
+whether a core changed since a layer was rendered. Both leave out the noise a build leaves
+out (`skill.wheel.NEVER_SHIPPED_FILES`, `skill.wheel.NEVER_SHIPPED_DIRS`).
+
+### Functions
+
+| [`file_digest`](_autosummary/skill.tree.html.md#skill.tree.file_digest)(path)   | The SHA-256 of a file's bytes, in hexadecimal.                                                                                                                  |
+|----------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`files_digest`](_autosummary/skill.tree.html.md#skill.tree.files_digest)(files) | One digest over files and their relative paths ([`tree_files()`](_autosummary/skill.tree.html.md#skill.tree.tree_files) gives them).                                      |
+| [`tree_files`](_autosummary/skill.tree.html.md#skill.tree.tree_files)(root)    | `{relative path: path}` of the files under `root`, without the noise a build leaves out (`.DS_Store`, `__pycache__`, `.pyc`...) and without the install marker. |
+
+### skill.tree.file_digest(path)
+
+The SHA-256 of a file’s bytes, in hexadecimal.
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### skill.tree.files_digest(files)
+
+One digest over files and their relative paths ([`tree_files()`](_autosummary/skill.tree.html.md#skill.tree.tree_files) gives them).
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
+
+### skill.tree.tree_files(root)
+
+`{relative path: path}` of the files under `root`, without the noise a build
+leaves out (`.DS_Store`, `__pycache__`, `.pyc`…) and without the install marker.
+Linked folders are not followed (a copy holds real folders where the source may
+hold links: such a copy is told apart by its marker, not by comparison).
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str), [`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path)]
+
+
 # _autosummary/skill.util.html.md
 
 # skill.util
@@ -2364,6 +2411,7 @@ Pure helpers with zero internal imports.
 
 | [`INSTALL_MARKER`](_autosummary/skill.util.html.md#skill.util.INSTALL_MARKER)   | The marker file `skill.install` writes into each copy it makes (never shipped).   |
 |-------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| [`LAYER_MARKER`](_autosummary/skill.util.html.md#skill.util.LAYER_MARKER)     | The marker file `skill.layer` writes beside the SKILL.md it renders.              |
 
 ### Functions
 
@@ -2380,6 +2428,11 @@ Pure helpers with zero internal imports.
 ### skill.util.INSTALL_MARKER *= '.skill-install.json'*
 
 The marker file `skill.install` writes into each copy it makes (never shipped).
+
+### skill.util.LAYER_MARKER *= '.skill-layer.json'*
+
+The marker file `skill.layer` writes beside the SKILL.md it renders. Not the install
+marker: the folder holds the layer’s own source, so it is never an installed copy.
 
 ### *class* skill.util.ParsedKey(owner, name)
 
@@ -2696,18 +2749,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 05:17 UTC** from commit 9d9589d on branch master, for **skill 0.1.41** (from pyproject.toml).
+This documentation was built on **2026-12-22 05:50 UTC** from commit 96977fb on branch master, for **skill 0.1.42** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.41) is behind the latest release on PyPI (0.1.42): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.42) is behind the latest release on PyPI (0.1.43): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 9d9589db793f66c360aaef14b7773aee5906ff35 |
+| Commit              | 96977fb219a1cbda124051e8547433dc12994d77 |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2718,9 +2771,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 50979234106                                                                   |
+| Run          | 50984361863                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 9d9589db793f66c360aaef14b7773aee5906ff35 (in the history of the built commit) |
+| Event commit | 96977fb219a1cbda124051e8547433dc12994d77 (in the history of the built commit) |
 
 ## Tools
 
@@ -2745,13 +2798,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.42, newer than the documented version (0.1.41).
+Latest release: 0.1.43, newer than the documented version (0.1.42).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 9d9589db793f66c360aaef14b7773aee5906ff35
+git checkout 96977fb219a1cbda124051e8547433dc12994d77
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

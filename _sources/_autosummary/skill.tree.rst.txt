@@ -1,0 +1,14 @@
+skill.tree
+==========
+
+.. automodule:: skill.tree
+
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      file_digest
+      files_digest
+      tree_files
+   

@@ -27,6 +27,7 @@
 - [skill.search](skill.search.html.md): Search for skills across local index and remote backends.
 - [skill.stores](skill.stores.html.md): Storage layer: LocalSkillStore and SourcedSkillStore via dol.
 - [skill.translate](skill.translate.html.md): Format translators: SKILL.md &lt;-&gt; agent-specific formats.
+- [skill.tree](skill.tree.html.md): The files of a skill folder and one digest over them, for whoever copies skills.
 - [skill.util](skill.util.html.md): Pure helpers with zero internal imports.
 - [skill.wheel](skill.wheel.html.md): The wheel-included-skills placement method: a tested build recipe.
 
