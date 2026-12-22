@@ -376,7 +376,10 @@ def _write_marker(dest: Path, *, key: str | None, name: str) -> None:
     # A copy keeps the source's modes: a read-only source gives a read-only folder.
     dest.chmod(dest.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRUSR)
     (dest / INSTALL_MARKER).write_text(
-        json.dumps({"key": key, "name": name, "digest": files_digest(tree_files(dest))}, indent=2)
+        json.dumps(
+            {"key": key, "name": name, "digest": files_digest(tree_files(dest))},
+            indent=2,
+        )
         + "\n"
     )
 

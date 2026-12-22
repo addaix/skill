@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.43] - 2026-12-22
+
+- layer: its own marker file, one tree digest shared with install ([#58](https://github.com/addaix/skill/issues/58)) ([#67](https://github.com/addaix/skill/pull/67))
+
 ## [0.1.42] - 2026-12-22
 
 - skill-build: trigger asks, recording a run, and the Vercel link ([#63](https://github.com/addaix/skill/issues/63)) ([#66](https://github.com/addaix/skill/pull/66))
