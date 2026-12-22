@@ -294,16 +294,34 @@ def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
 
 def locate(body: str, item: Mapping) -> tuple[int, int] | None:
     """Span an override or remove item acts on: by ``rule`` ID, or by ``anchor`` quote."""
-    if item.get("rule"):
-        return rule_span(body, item["rule"])
-    anchor = item.get("anchor") or {}
-    if not anchor.get("quote"):
+    if rule := _written(item, "rule"):
+        return rule_span(body, rule)
+    anchor = item.get("anchor")
+    quote = _quote(item)
+    if not quote:
         return None
-    span = section_span(body, anchor.get("heading"))
+    span = section_span(body, _written(anchor, "heading") or None)
     if span is None:
         return None
-    at = body.find(anchor["quote"], *span)
-    return (at, at + len(anchor["quote"])) if at >= 0 else None
+    at = body.find(quote, *span)
+    return (at, at + len(quote)) if at >= 0 else None
+
+
+def _quote(item: Mapping) -> str:
+    """The passage an item is anchored by; empty when its ``anchor`` is none (a bare string,
+    a list)."""
+    anchor = item.get("anchor")
+    if not isinstance(anchor, Mapping) or not isinstance(
+        anchor.get("heading"), (str, type(None))
+    ):
+        return ""
+    return _written(anchor, "quote")
+
+
+def _written(item: Mapping, key: str) -> str:
+    """The text *item* has at *key*; empty for what is no text (YAML's ``3``, ``no``, a list)."""
+    value = item.get(key)
+    return value if isinstance(value, str) else ""
 
 
 def _split_row(line: str) -> list[str]:
@@ -549,12 +567,18 @@ def lint(
     targets: dict[tuple, str] = {}
     for item in overlay.get("items") or []:
         no_id = item.get("id") in (None, "")
-        iid = "?" if no_id else item["id"]
+        bad_id = not no_id and not isinstance(item["id"], (str, int))
+        bad_id = bad_id or isinstance(item.get("id"), bool)
+        iid = "?" if no_id else str(item["id"]) if bad_id else item["id"]
         kind = item.get("kind")
         written = kind == "add" and item.get("status", "active") == "active"
         if no_id:
             add("error" if written else "warning", "no-id", iid,
                 "every item has an id: an added one is written with it")  # fmt: skip
+        elif bad_id:
+            add("error", "bad-id", iid,
+                "an id is a word: quote it (YAML reads an unquoted no, yes, on and off as "
+                "true or false, 1.2 as a number, 2026-10-01 as a date)")  # fmt: skip
         elif iid in seen:
             add("error", "duplicate-id", iid, "two items share this id")
         seen.add(iid)
@@ -569,7 +593,7 @@ def lint(
         if not item.get("origin"):
             add("warning", "no-origin", iid,
                 "say where the item came from (origin: an issue, a correction)")  # fmt: skip
-        if kind in ("add", "override") and not (item.get("text") or "").strip():
+        if kind in ("add", "override") and not _written(item, "text").strip():
             add("error", "no-text", iid, f"a {kind} item needs text")
         if item.get("status", "active") != "active":
             continue
@@ -590,18 +614,18 @@ def lint(
 
 def _lint_target(item, iid, base_body, points, targets, *, add) -> None:
     """What an active override or removal acts on: there, once, and by a rule ID."""
-    kind, rule = item["kind"], item.get("rule")
-    target = rule or (item.get("anchor") or {}).get("quote")
+    kind, rule = item["kind"], _written(item, "rule")
     found = None
-    if not target:
-        add("error", "no-target", iid, f"a {kind} item needs a rule ID or an anchor")
+    if not rule and item.get("rule") not in (None, "") or not (rule or _quote(item)):
+        add("error", "no-target", iid,
+            f"a {kind} item needs a rule ID (text) or an anchor (anchor: {{quote: ...}})")  # fmt: skip
         return
     if rule and len(rule_line(rule).findall(base_body)) > 1:
         add("error", "rule-id-twice", iid,
             f"the core has {rule} more than once: it must be unique")  # fmt: skip
     elif (found := locate(base_body, item)) is None:
         add("error", "target-missing", iid,
-            f"target not found in the core: {rule or item.get('anchor')}; "
+            f"target not found in the core: {rule or item['anchor']}; "
             "the core changed: re-anchor or retire this item")  # fmt: skip
     key = (rule, str(item.get("anchor")))
     if key in targets:
@@ -809,14 +833,15 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-#: A version a host may write after its name in the marker (``0.1.2``, ``2``, ``0+local``).
-_VERSION = r" v?\d+(?:(?:\.\d+)+[^\s;]*|\+[^\s;]+)?"
+#: A version a host may write after its name in the marker (``0.1.2``, ``2``, ``0+local``,
+#: ``2rc1``, ``1!2.0``).
+_VERSION = r" v?(?:\d+!)?\d+(?:(?:a|b|rc)\d+)?(?:\.\d[^\s;]*|\+[^\s;]+)?"
 
 
 def mark_pattern(marker: str) -> re.Pattern:
     """The GENERATED line a host with *marker* writes, as an HTML comment or a ``#`` one,
     whatever version stands after its name: a file stamped by ``mytool 0.1`` is still its own
-    after an upgrade. So a host's name must not itself end in a number standing alone. The
+    after an upgrade. So a host's name must not itself end in a number standing alone, or in a version ("3b1"). The
     digest is group 1 or group 2.
 
     >>> bool(mark_pattern("mytool 0.2").search(stamp("a: 1\\n", marker="mytool 0.1", source="x")))
