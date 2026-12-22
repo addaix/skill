@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.44] - 2026-12-22
+
+- overlay: the knobs a second host needs to use the engine ([#60](https://github.com/addaix/skill/issues/60)) ([#68](https://github.com/addaix/skill/pull/68))
+
 ## [0.1.43] - 2026-12-22
 
 - layer: its own marker file, one tree digest shared with install ([#58](https://github.com/addaix/skill/issues/58)) ([#67](https://github.com/addaix/skill/pull/67))
