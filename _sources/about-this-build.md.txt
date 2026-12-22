@@ -5,17 +5,19 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-22 02:45 UTC** from commit <a href="https://github.com/addaix/skill/commit/ea57436cf5128a95819289497737895f67c3a80a"><code>ea57436</code></a> on branch <code>master</code>, for **skill 0.1.40** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-22 05:17 UTC** from commit <a href="https://github.com/addaix/skill/commit/9d9589db793f66c360aaef14b7773aee5906ff35"><code>9d9589d</code></a> on branch <code>master</code>, for **skill 0.1.41** (from <code>pyproject.toml</code>).
 
-:::{note}
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+:::{warning}
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.41) is behind the latest release on PyPI (0.1.42): `pip install skill` gives newer code than these docs describe.
 :::
 
 ## Source
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/skill/commit/ea57436cf5128a95819289497737895f67c3a80a"><code>ea57436cf5128a95819289497737895f67c3a80a</code></a> |
+| Commit | <a href="https://github.com/addaix/skill/commit/9d9589db793f66c360aaef14b7773aee5906ff35"><code>9d9589db793f66c360aaef14b7773aee5906ff35</code></a> |
 | Branch | <code>master</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -26,9 +28,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 | | |
 |---|---|
 | Repository | <code>addaix/skill</code> |
-| Run | <a href="https://github.com/addaix/skill/actions/runs/50956228658">50956228658</a> |
+| Run | <a href="https://github.com/addaix/skill/actions/runs/50979234106">50979234106</a> |
 | Ref | <code>refs/heads/master</code> |
-| Event commit | <code>ea57436cf5128a95819289497737895f67c3a80a</code> (in the history of the built commit) |
+| Event commit | <code>9d9589db793f66c360aaef14b7773aee5906ff35</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -53,13 +55,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/skill/0.1.40/">0.1.40</a>, the same as the documented version.
+Latest release: <a href="https://pypi.org/project/skill/0.1.42/">0.1.42</a>, newer than the documented version (0.1.41).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout ea57436cf5128a95819289497737895f67c3a80a
+git checkout 9d9589db793f66c360aaef14b7773aee5906ff35
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
