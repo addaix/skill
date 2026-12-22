@@ -49,6 +49,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -120,35 +121,63 @@ _FENCE_CLOSE = re.compile(r"^[ \t]*(?P<fence>`{3,}|~{3,})[ \t]*$")
 _QUOTE = re.compile(r"^[ \t]*>[ \t]?")
 
 
-def _fence_end(lines: Sequence[str], i: int) -> int | None:
-    """The index of the line that closes the fence opened on line *i*, or ``None`` when
-    the fence's container (its list item, its indented block, its quote) ends first."""
-    quoted = bool(_QUOTE.match(lines[i]))
-    opener = _QUOTE.sub("", lines[i], count=1) if quoted else lines[i]
-    m = _FENCE_OPEN.match(opener)
-    fence = m["fence"]
-    # a fence at the margin (up to three spaces, no marker) lives until it closes; one in
-    # a list item or indented further lives while the lines stay indented that far
-    col = m.start("fence")
-    floor = 0 if col <= 3 and opener[:col].strip() == "" else col
-    for j in range(i + 1, len(lines)):
-        line = lines[j]
-        if quoted:
-            if not _QUOTE.match(line):
-                return None
-            line = _QUOTE.sub("", line, count=1)
-        if not line.strip():
-            continue
-        close = _FENCE_CLOSE.match(line)
-        if (
-            close
-            and close["fence"][0] == fence[0]
-            and len(close["fence"]) >= len(fence)
-        ):
-            return j
-        if len(line) - len(line.lstrip(" \t")) < floor:
+#: Markdown reads a tab as the spaces to the next multiple of this column.
+_TAB = 4
+
+
+def _columns(blank: str) -> int:
+    """How many columns *blank* (what stands before a line's text) takes, tabs expanded."""
+    return len(blank.expandtabs(_TAB))
+
+
+@dataclass(frozen=True)
+class _Fence:
+    """An opened fence: what it takes to close it, and where its container ends."""
+
+    char: str
+    length: int
+    col: int
+    floor: int
+    quoted: bool
+
+    @classmethod
+    def opened_by(cls, line: str) -> _Fence | None:
+        quoted = bool(_QUOTE.match(line))
+        line = _QUOTE.sub("", line, count=1)
+        m = _FENCE_OPEN.match(line)
+        if not m or (m["fence"][0] == "`" and "`" in m["info"]):
             return None
-    return None
+        before = line[: m.start("fence")]
+        col = _columns(before)
+        # a fence at the margin (up to three spaces, no marker) lives until it closes; one
+        # in a list item or indented further lives while the lines stay indented that far
+        floor = 0 if col <= 3 and not before.strip() else col
+        return cls(m["fence"][0], len(m["fence"]), col, floor, quoted)
+
+    def end(self, lines: Sequence[str], i: int) -> tuple[int, bool]:
+        """``(j, closed)`` for this fence, opened on line *i*: the line that closes it, or
+        (not closed) the one that ends its container: its list item, its indented block, its
+        quote, or the text."""
+        for j in range(i + 1, len(lines)):
+            line = lines[j]
+            if self.quoted:
+                if not _QUOTE.match(line):
+                    return j, False
+                line = _QUOTE.sub("", line, count=1)
+            if not line.strip():
+                continue
+            indent = _columns(line[: len(line) - len(line.lstrip(" \t"))])
+            close = _FENCE_CLOSE.match(line)
+            if (
+                close
+                and close["fence"][0] == self.char
+                and len(close["fence"]) >= self.length
+                and indent < self.col + _TAB  # deeper, it is a line of the code
+            ):
+                return j, True
+            if indent < self.floor:
+                return j, False
+        return len(lines), False
 
 
 def fenced_lines(lines: Sequence[str]) -> set[int]:
@@ -159,6 +188,8 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
     ```` ```x``` ```` on one line opens nothing. A fence opened on a list item's line,
     indented, or in a quote ends with its container. Unlike CommonMark, a fence that never
     closes hides nothing, so a stray fence line never hides the table or rules after it.
+    Tabs count to the next multiple of four columns, and a fence line indented four columns
+    or more past the opener is a line of the code, not its end.
 
     >>> sorted(fenced_lines(["a", "```py", "b", "```", "c"]))
     [1, 2, 3]
@@ -176,14 +207,24 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
     [0, 1, 2]
     """
     inside: set[int] = set()
+    # an unclosed fence: how far it was looked for, and its length. A like one opened before
+    # that line, as long or longer, is not closed either, so a run of stray openers is read
+    # once, not once from each of them
+    unclosed: dict[tuple, tuple[int, int]] = {}
     i = 0
     while i < len(lines):
-        line = lines[i]
-        m = _FENCE_OPEN.match(_QUOTE.sub("", line, count=1))
-        end = None
-        if m and not (m["fence"][0] == "`" and "`" in m["info"]):
-            end = _fence_end(lines, i)
-        if end is None:
+        fence = _Fence.opened_by(lines[i])
+        if fence is None:
+            i += 1
+            continue
+        like = (fence.char, fence.col, fence.floor, fence.quoted)
+        reach, length = unclosed.get(like, (0, 0))
+        if i < reach and fence.length >= length:
+            i += 1
+            continue
+        end, closed = fence.end(lines, i)
+        if not closed:
+            unclosed[like] = (end, fence.length)
             i += 1
             continue
         inside.update(range(i, end + 1))
@@ -200,7 +241,7 @@ def rule_ids(body: str) -> list[str]:
     >>> rule_ids("```markdown\\n- **TR-1** example\\n```\\n- **TR-1** the rule\\n")
     ['TR-1']
     """
-    lines = [ln.rstrip("\r") for ln in _lines(body)]
+    lines = _lines(body)
     skip = fenced_lines(lines)
     pattern = rule_line(RULE_ID, literal=False)
     return [
@@ -280,21 +321,18 @@ def _is_rule_row(cells: list[str]) -> bool:
     return len(cells) >= 2 and all(c and set(c) <= set("-: ") for c in cells)
 
 
-def _lines(text: str, *, keepends: bool = False) -> list[str]:
-    """*text*'s lines, split on line feeds only (a form feed or a line separator inside a
-    row is part of it, as a markdown renderer reads it).
+_LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
 
-    >>> _lines("a\\x0cb\\nc\\n"), _lines("a\\nb", keepends=True)
-    (['a\\x0cb', 'c'], ['a\\n', 'b'])
+
+def _lines(text: str, *, keepends: bool = False) -> list[str]:
+    """*text*'s lines, split where markdown splits them: on ``\\n``, ``\\r\\n`` or a lone
+    ``\\r`` (a form feed or a line separator inside a row is part of it).
+
+    >>> _lines("a\\x0cb\\nc\\n"), _lines("a\\r\\nb\\rc", keepends=True)
+    (['a\\x0cb', 'c'], ['a\\r\\n', 'b\\r', 'c'])
     """
-    parts = text.split("\n")
-    if parts and parts[-1] == "":
-        parts.pop()
-        if keepends:
-            return [p + "\n" for p in parts]
-    if keepends:
-        return [p + "\n" for p in parts[:-1]] + parts[-1:]
-    return parts
+    lines = _LINE.findall(text)
+    return lines if keepends else [ln.rstrip("\r\n") for ln in lines]
 
 
 def _section_lines(body: str, heading: str) -> list[str] | None:
@@ -303,7 +341,7 @@ def _section_lines(body: str, heading: str) -> list[str] | None:
     span = section_span(body, heading)
     if span is None:
         return None
-    lines = [ln.rstrip("\r") for ln in _lines(body[span[0] : span[1]])]
+    lines = _lines(body[span[0] : span[1]])
     skip = fenced_lines(lines)
     return [ln for i, ln in enumerate(lines) if i not in skip]
 
@@ -609,7 +647,7 @@ def set_values(
     if not cells or span is None:
         return body
     lines = _lines(body[span[0] : span[1]], keepends=True)
-    texts = [ln.rstrip("\n").rstrip("\r") for ln in lines]
+    texts = [ln.rstrip("\r\n") for ln in lines]
     skip = fenced_lines(texts)
     out = []
     for i, (line, text) in enumerate(zip(lines, texts)):

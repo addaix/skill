@@ -249,6 +249,51 @@ def test_a_stray_opener_never_hides_the_table_before_a_real_fence(stray):
     assert "Sa *(set by n" in ov.apply(core, {"name": "n", "set": {"wk": "Sa"}})
 
 
+TABLE = "| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | week start |\n"
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        # a tab is four columns: these openers are indented code or a list item's, not
+        # margin fences that reach the example below the table
+        ("\t```py\n", "\n```yaml\nset: 1\n```\n"),
+        ("-\t```md\n", "\n```yaml\nset: 1\n```\n"),
+        # a fence line four columns past the opener is a line of the code
+        ("```md\nx\n    ```\n```\n", ""),
+        ("~~~\nx\n\t~~~\n~~~\n", ""),
+    ],
+)
+def test_a_fence_is_read_by_its_columns(before, after):
+    core = f"## Extension points\n\n{before}\n{TABLE}{after}"
+    assert set(ov.extension_points(core)) == {"wk"}
+
+
+def test_a_fence_in_a_list_item_closes_a_little_deeper_than_it_opened():
+    lines = ["1. x", "   ```py", "   code", "    ```", "y"]
+    assert sorted(ov.fenced_lines(lines)) == [1, 2, 3]
+
+
+@pytest.mark.parametrize(
+    "line", ["```py", "    ```py", "> ```py", "```py\n~~~x", "```py\n        ```"]
+)
+def test_openers_that_never_close_are_read_in_linear_time(line):
+    import time
+
+    lines = (line + "\n").splitlines() * (60_000 // len(line.split("\n")))
+    start = time.perf_counter()
+    assert ov.fenced_lines(lines) == set()
+    assert time.perf_counter() - start < 10  # it took minutes when each one scanned on
+
+
+@pytest.mark.parametrize("end", ["\n", "\r\n", "\r"])
+def test_every_line_end_reads_and_sets_the_same_keys(end):
+    core = f"# A\n\n## Extension points\n\n{TABLE}\n## B\n".replace("\n", end)
+    assert set(ov.extension_points(core)) == {"wk"}
+    out = ov.set_values(core, {"wk": "Sa"}, set_by="n")
+    assert out == core.replace(" Mo ", " Sa *(set by n; core default: Mo)* ")
+
+
 def test_a_row_ending_in_a_form_feed_is_set():
     core = "## Extension points\n\n| key | default | meaning |\n|---|---|---|\n| `wk` | Mo | w |\x0c\n| `tz` | UTC | z |\n"
     out = ov.apply(core, {"name": "n", "set": {"wk": "Sa", "tz": "CET"}})
