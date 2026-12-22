@@ -399,7 +399,9 @@ one line only, and the table must have the <code class="docutils literal notrans
 after it but spaces; a backtick fence’s info string holds no backtick, so
 <a href="#id1"><span class="problematic" id="id2">``</span></a>`` <code class="docutils literal notranslate"><span class="pre">`x`</span></code> <a href="#id3"><span class="problematic" id="id4">``</span></a>`` on one line opens nothing. A fence opened on a list item’s line,
 indented, or in a quote ends with its container. Unlike CommonMark, a fence that never
-closes hides nothing, so a stray fence line never hides the table or rules after it.</p>
+closes hides nothing, so a stray fence line never hides the table or rules after it.
+Tabs count to the next multiple of four columns, and a fence line indented four columns
+or more past the opener is a line of the code, not its end.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">fenced_lines</span><span class="p">([</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"```py"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="s2">"```"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">]))</span>
 </span><span id="line-2"><span class="go">[1, 2, 3]</span>
 </span><span id="line-3"><span class="gp">&gt;&gt;&gt; </span><span class="nb">sorted</span><span class="p">(</span><span class="n">fenced_lines</span><span class="p">([</span><span class="s2">"````"</span><span class="p">,</span> <span class="s2">"```"</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">,</span> <span class="s2">"```"</span><span class="p">,</span> <span class="s2">"````"</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">]))</span>
@@ -622,7 +624,7 @@ whenever it changes.</p>
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=f48ec9ae"></script>
+<script src="../_static/documentation_options.js?v=967b4925"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

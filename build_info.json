@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-21T20:41:08Z",
+  "built_at": "2026-12-22T02:45:01Z",
   "package": {
     "name": "skill",
-    "version": "0.1.39",
+    "version": "0.1.40",
     "display_name": "skill",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "2144b46229479f2adc0b4bfe6934f4a32306a5bb",
-    "short_commit": "2144b46",
+    "commit": "ea57436cf5128a95819289497737895f67c3a80a",
+    "short_commit": "ea57436",
     "branch": "master",
     "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/skill",
-    "commit_url": "https://github.com/addaix/skill/commit/2144b46229479f2adc0b4bfe6934f4a32306a5bb",
+    "commit_url": "https://github.com/addaix/skill/commit/ea57436cf5128a95819289497737895f67c3a80a",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/skill",
-    "sha": "2144b46229479f2adc0b4bfe6934f4a32306a5bb",
+    "sha": "ea57436cf5128a95819289497737895f67c3a80a",
     "sha_in_history": true,
     "ref": "refs/heads/master",
     "ref_name": "master",
-    "run_id": "50893972236",
-    "run_url": "https://github.com/addaix/skill/actions/runs/50893972236",
+    "run_id": "50956228658",
+    "run_url": "https://github.com/addaix/skill/actions/runs/50956228658",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -60,11 +60,11 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.39",
+    "latest": "0.1.40",
     "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout 2144b46229479f2adc0b4bfe6934f4a32306a5bb\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout ea57436cf5128a95819289497737895f67c3a80a\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": true,

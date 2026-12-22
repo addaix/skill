@@ -204,6 +204,8 @@ after it but spaces; a backtick fence’s info string holds no backtick, so
 \`\` on one line opens nothing. A fence opened on a list item’s line,
 indented, or in a quote ends with its container. Unlike CommonMark, a fence that never
 closes hides nothing, so a stray fence line never hides the table or rules after it.
+Tabs count to the next multiple of four columns, and a fence line indented four columns
+or more past the opener is a line of the code, not its end.
 
 ```pycon
 >>> sorted(fenced_lines(["a", "```py", "b", "```", "c"]))

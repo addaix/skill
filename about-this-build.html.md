@@ -1,6 +1,6 @@
 # About this build
 
-This documentation was built on **2026-12-21 20:41 UTC** from commit 2144b46 on branch master, for **skill 0.1.39** (from pyproject.toml).
+This documentation was built on **2026-12-22 02:45 UTC** from commit ea57436 on branch master, for **skill 0.1.40** (from pyproject.toml).
 
 #### NOTE
 Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
@@ -9,7 +9,7 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 2144b46229479f2adc0b4bfe6934f4a32306a5bb |
+| Commit              | ea57436cf5128a95819289497737895f67c3a80a |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -20,9 +20,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 50893972236                                                                   |
+| Run          | 50956228658                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 2144b46229479f2adc0b4bfe6934f4a32306a5bb (in the history of the built commit) |
+| Event commit | ea57436cf5128a95819289497737895f67c3a80a (in the history of the built commit) |
 
 ## Tools
 
@@ -47,13 +47,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.39, the same as the documented version.
+Latest release: 0.1.40, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 2144b46229479f2adc0b4bfe6934f4a32306a5bb
+git checkout ea57436cf5128a95819289497737895f67c3a80a
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
