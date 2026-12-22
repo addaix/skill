@@ -80,7 +80,7 @@ skill layer-render acme-dates/    # writes acme-dates/SKILL.md (stamped GENERATE
 skill layer-check acme-dates/     # current | stale | broken | hand-edited | unrendered
 ```
 
-The render also writes `.skill-layer.json` beside the `SKILL.md`: the core's name and fingerprint, and the files copied from it, so the next render can remove those the core dropped. Commit it with the rest of the folder. `skill install` and `skill uninstall` never replace or remove a layer's own folder. A layer rendered by an earlier version reads `stale` once: render it again.
+The render also writes `.skill-layer.json` beside the `SKILL.md`: the core's name and fingerprint, and the files copied from it, so the next render can remove those the core dropped. Commit it with the rest of the folder. `skill install` (unless forced) and `skill uninstall` leave a layer's own folder alone. A layer rendered by an earlier version has no such file yet, so it reads `stale` once and is not protected until you render it again.
 
 The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). `skill validate` checks, in a skill whose `## Extension points` section holds a table (a layer core), that rule IDs are unique outside code fences and that the table has the key | default | meaning shape; other skills are not checked. The SKILL.md host does not apply a `frontmatter:` block, and its lint says so. See `skill.layer`.
 

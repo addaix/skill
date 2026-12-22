@@ -263,18 +263,22 @@ def render(overlay: dict, core_dir: str | Path) -> str:
     return _stamp(content)
 
 
-def _copy_resources(core_dir: Path, skill_dir: Path, previous: set[str]) -> list[str]:
+def _copy_resources(
+    core_dir: Path, skill_dir: Path, previous: set[str], *, force: bool = False
+) -> list[str]:
     copied = []
     for rel, src in _resource_files(core_dir).items():
         dst = skill_dir / rel
         if (
-            dst.exists()
+            not force
+            and dst.exists()
             and rel not in previous
             and dst.read_bytes() != src.read_bytes()
         ):
             raise FileExistsError(
                 f"{dst} exists and is not a copy of the core's {rel}: "
-                "keep the layer's own files under a different name"
+                "keep the layer's own files under a different name, or pass force to "
+                f"replace it (needed once when {LAYER_MARKER} was lost)"
             )
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
@@ -308,12 +312,12 @@ def _rendered_metadata(skill_md: Path) -> dict:
 def _is_copied_path(rel) -> bool:
     """Whether ``rel`` can be a file a render copied: the list decides what is removed.
 
-    >>> [_is_copied_path(p) for p in ("references/a.md", "references/../SKILL.md", "/etc/x", "notes/a.md", 3)]
-    [True, False, False, False, False]
+    >>> [_is_copied_path(p) for p in ("references/a.md", "references/../SKILL.md", "/etc/x", "notes/a.md")]
+    [True, False, False, False]
     """
-    if not isinstance(rel, str):
+    if "\0" in rel:
         return False
-    parts = PurePosixPath(rel.replace("\\", "/")).parts
+    parts = PurePosixPath(rel).parts
     return len(parts) > 1 and parts[0] in RESOURCE_DIRS and ".." not in parts
 
 
@@ -327,7 +331,9 @@ def _previous_files(skill_dir: Path) -> set[str]:
     else:
         metadata = _rendered_metadata(skill_dir / SKILL_FILE)
         files = str(metadata.get("core-files") or "").split(",")
-    return set(filter(_is_copied_path, files))
+    # one spelling per file: a list written on Windows may hold backslashes
+    names = {f.strip().replace("\\", "/") for f in files if isinstance(f, str)}
+    return set(filter(_is_copied_path, names))
 
 
 def render_skill(
@@ -336,7 +342,8 @@ def render_skill(
     """Render ``skill_dir/SKILL.md`` from its ``overlay.yaml`` and the core.
 
     Refuses (``status: "refused"``) when the lint finds an error, or when the existing
-    SKILL.md was edited by hand (unless ``force``). Returns ``{status, path, findings}``.
+    SKILL.md was edited by hand (unless ``force``). A file in the way of one of the core's
+    raises ``FileExistsError``; ``force`` replaces it. Returns ``{status, path, findings}``.
     """
     skill_dir = Path(skill_dir)
     overlay = load_overlay(skill_dir)
@@ -361,9 +368,11 @@ def render_skill(
     if not write:
         return {**result, "status": "rendered", "text": text}
     previous = _previous_files(skill_dir)
-    copied = _copy_resources(core_dir, skill_dir, previous)
+    copied = _copy_resources(core_dir, skill_dir, previous, force=force)
     for stale in previous - set(copied):
-        (skill_dir / stale).unlink(missing_ok=True)
+        path = skill_dir / stale
+        if path.is_file() or path.is_symlink():  # never a folder of that name
+            path.unlink()
     target.write_text(text, encoding="utf-8")
     _write_marker(
         skill_dir,
@@ -412,7 +421,8 @@ def check(skill_dir: str | Path, *, search_dirs=None) -> dict:
         }
     marker = _read_marker(skill_dir)
     if marker is None:
-        reasons.append(f"no {LAYER_MARKER} beside SKILL.md: render again to write it")
+        reasons.append(f"no {LAYER_MARKER} beside SKILL.md: render again to write it "
+                       "(with force if a file it copied changed in the core since)")
     elif marker.get("fingerprint") != core_fingerprint(core_dir):
         reasons.append(f"the core {marker.get('core')} changed since the render")
     fresh = _unstamp(render(overlay, core_dir))[1]

@@ -279,3 +279,35 @@ def test_install_and_uninstall_leave_a_layer_folder_alone(layout, tmp_path):
     # a copy of a layer that install made itself is still its own
     copy = _create_link(source, tmp_path / "host" / "acme-dates", copy=True, key="a/b")
     assert _is_install_of(copy, source, key="a/b")
+
+
+def test_a_file_list_written_on_windows_names_the_same_files(layout):
+    _, spec = layout
+    render_skill(spec)
+    _as_rendered_before_the_marker(spec, ["references\\calendars.md"])
+    render_skill(spec)
+    assert (spec / "references" / "calendars.md").exists()
+
+
+def test_a_lost_marker_is_repaired_with_force(layout):
+    core, spec = layout
+    render_skill(spec)
+    (spec / ".skill-layer.json").unlink()
+    (core / "references" / "calendars.md").write_text("# Calendars, revised\n")
+    assert "with force" in check(spec)["reasons"][0]
+    with pytest.raises(FileExistsError, match="force"):
+        render_skill(spec)
+    assert render_skill(spec, force=True)["status"] == "rendered"
+    assert (spec / "references" / "calendars.md").read_text().endswith("revised\n")
+    assert check(spec)["status"] == "current"
+
+
+def test_a_file_list_that_names_a_folder_removes_nothing(layout):
+    _, spec = layout
+    render_skill(spec)
+    (spec / "references" / "mine").mkdir()
+    marker = json.loads((spec / ".skill-layer.json").read_text())
+    marker["files"] += ["references/mine", "references/a\0b"]
+    (spec / ".skill-layer.json").write_text(json.dumps(marker))
+    assert render_skill(spec)["status"] == "rendered"
+    assert (spec / "references" / "mine").is_dir()
