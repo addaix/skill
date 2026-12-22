@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.41] - 2026-12-22
+
+- overlay: fences are read by columns, stray openers in linear time, and a lone CR ends a line ([#64](https://github.com/addaix/skill/pull/64))
+
 ## [0.1.40] - 2026-12-21
 
 - skill-build: have a new skill examined and routed ([#62](https://github.com/addaix/skill/pull/62))
