@@ -199,12 +199,16 @@ def create(
 
 
 def layer_render(skill_dir: str, *, force: bool = False) -> str:
-    """Render a specialisation's SKILL.md from its overlay.yaml and its core skill."""
+    """Render a specialisation's SKILL.md from its overlay.yaml and its core skill.
+
+    ``--force`` renders over a hand-edited SKILL.md, and over the layer's own files that
+    have the name of one of the core's (each is named)."""
     r = _layer.render_skill(skill_dir, force=force)
     lines = [f"{r['status']}: {r['path']} (core: {r['core']})"]
     lines += [
         f"  {f['level']} {f['code']} {f['item']}: {f['message']}" for f in r["findings"]
     ]
+    lines += [f"  replaced {rel}" for rel in r.get("replaced", ())]
     return "\n".join(lines)
 
 

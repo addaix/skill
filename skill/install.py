@@ -19,8 +19,9 @@ from skill.translate import translators
 from skill.util import find_project_root
 from skill.config import load_config
 from skill.registry import Registry
+from skill.tree import file_digest, files_digest, tree_files
 from skill.util import INSTALL_MARKER as _INSTALL_MARKER
-from skill.wheel import NEVER_SHIPPED_DIRS, NEVER_SHIPPED_FILES
+from skill.util import LAYER_MARKER
 from skill.create import _validate_skill, check_dependencies
 
 
@@ -350,47 +351,12 @@ def _is_link(path: Path) -> bool:
     )
 
 
-def _tree_files(root: Path) -> dict[str, Path]:
-    """``{relative path: path}`` of the files under ``root``, without the noise a build
-    leaves out (``.DS_Store``, ``__pycache__``, ``.pyc``...) and without the marker.
-    Linked folders are not followed (a copy holds real folders where the source may
-    hold links: such a copy is told apart by its marker, not by comparison)."""
-    files = {}
-    for folder, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in NEVER_SHIPPED_DIRS]
-        for name in names:
-            if name in NEVER_SHIPPED_FILES or name.endswith((".pyc", ".pyo")):
-                continue
-            path = Path(folder, name)
-            files[path.relative_to(root).as_posix()] = path
-    return files
-
-
 def _same_tree(a: Path, b: Path) -> bool:
     """Whether two folders hold the same files with the same bytes (noise ignored)."""
-    fa, fb = _tree_files(a), _tree_files(b)
+    fa, fb = tree_files(a), tree_files(b)
     if fa.keys() != fb.keys():
         return False
-    return all(_file_digest(fa[k]) == _file_digest(fb[k]) for k in sorted(fa))
-
-
-def _file_digest(path: Path) -> str:
-    import hashlib
-
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 16), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _tree_digest(root: Path) -> str:
-    import hashlib
-
-    h = hashlib.sha256()
-    for rel, path in sorted(_tree_files(root).items()):
-        h.update(f"{rel}\0{_file_digest(path)}\n".encode())
-    return h.hexdigest()
+    return all(file_digest(fa[k]) == file_digest(fb[k]) for k in sorted(fa))
 
 
 def _read_marker(dest: Path) -> dict | None:
@@ -410,7 +376,7 @@ def _write_marker(dest: Path, *, key: str | None, name: str) -> None:
     # A copy keeps the source's modes: a read-only source gives a read-only folder.
     dest.chmod(dest.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRUSR)
     (dest / INSTALL_MARKER).write_text(
-        json.dumps({"key": key, "name": name, "digest": _tree_digest(dest)}, indent=2)
+        json.dumps({"key": key, "name": name, "digest": files_digest(tree_files(dest))}, indent=2)
         + "\n"
     )
 
@@ -442,7 +408,8 @@ def _is_install_of(
     That is: a link to ``source``; a copy carrying the marker :func:`_create_link`
     writes, for this ``key`` (or, without a key, this skill ``name``), not edited since
     it was installed (recognised even after the source changed); or an unmarked copy of
-    ``source``'s whole current tree. Several hosts share one folder (``.agents/skills``),
+    ``source``'s whole current tree (unless a layer was rendered there: ``skill.layer``
+    keeps its sources in that folder). Several hosts share one folder (``.agents/skills``),
     and a skill installed for one of them in an earlier call must be recognised, not
     refused or deleted as foreign; a folder holding someone's edits is never ours.
 
@@ -455,13 +422,15 @@ def _is_install_of(
         if dest.is_dir():
             marker = _read_marker(dest)
             if marker is None:
+                if (dest / LAYER_MARKER).is_file():
+                    return False  # a layer's own folder, not a copy: never ours
                 return _is_current(dest, source)
             same_skill = (
                 marker.get("key") == key
                 if key is not None
                 else marker.get("key") is None and marker.get("name") == name
             )
-            return same_skill and marker.get("digest") == _tree_digest(dest)
+            return same_skill and marker.get("digest") == files_digest(tree_files(dest))
     except OSError:
         return False
     return False
