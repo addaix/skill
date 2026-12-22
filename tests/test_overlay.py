@@ -481,11 +481,12 @@ def test_an_override_keeps_the_marker_and_the_line_end_of_its_rule(marker, eol):
     expected = base.replace("Two.", "New two.")
     assert _override(base, "**DC-2** New two.") == expected
     assert _override(base, "**DC-2** New two.\n") == expected
+    assert _override(base, "**DC-2** New two.\r\n") == expected
 
 
 def test_an_override_with_a_marker_of_its_own_keeps_that_one():
     base = "- **DC-1** One.\n- **DC-2** Two.\n"
-    for new in ("* **DC-2** New.", "2. **DC-2** New.", "- New."):
+    for new in ("* **DC-2** New.", "2. **DC-2** New.", "- New.", "\n- New."):
         assert _override(base, new) == f"- **DC-1** One.\n{new}\n"
     assert _override(base, "*New* two.") == "- **DC-1** One.\n- *New* two.\n"
 
@@ -507,3 +508,21 @@ def test_every_listed_rule_has_its_own_span(eol):
 
 def test_a_rule_shown_only_in_an_example_is_no_target():
     assert ov.rule_span("```\n- **TR-1** an example\n```\n", "TR-1") is None
+
+
+@pytest.mark.parametrize("kind", ["override", "remove"])
+def test_a_rule_goes_with_its_own_code_block_and_the_next_one_is_found(kind):
+    code = "  ```sh\n  # a comment\n\n  - x\n  ```\n"
+    base = f"- **TR-1** one\n{code}- **TR-2** two\n\n```\ny\n```\n"
+    first = {"id": "A-1", "kind": kind, "rule": "TR-1", "text": "**TR-1** n1"}
+    second = {"id": "A-2", "kind": "override", "rule": "TR-2", "text": "**TR-2** n2"}
+    out = ov.apply(base, {"items": [first, second]})
+    left = "- **TR-1** n1\n" if kind == "override" else ""
+    assert out == f"{left}- **TR-2** n2\n\n```\ny\n```\n"
+
+
+def test_a_rule_shown_in_an_example_is_no_second_one_to_the_lint():
+    base = "```\n- **TR-1** an example\n```\n\n- **TR-1** one\n"
+    item = {"id": "A-1", "kind": "override", "rule": "TR-1", "text": "**TR-1** new"}
+    found = ov.lint({"name": "x", "items": [item]}, base_body=base)
+    assert not {"rule-id-twice", "target-missing"} & {f["code"] for f in found}

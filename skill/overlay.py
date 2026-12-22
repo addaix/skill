@@ -296,8 +296,11 @@ def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
     texts = [ln.rstrip("\r\n") for ln in lines]
     first = at[0]
     indent = len(rule_line(rule_id).match(texts[first])["indent"])
-    last = first + 1
-    for line in texts[first + 1 :]:
+    last, fenced = first + 1, fenced_lines(texts)
+    for i, line in enumerate(texts[first + 1 :], first + 1):
+        if i in fenced:  # the rule's own code: whole, or half a fence would stay behind
+            last += 1
+            continue
         stripped = line.lstrip()
         outside = len(line) - len(stripped) <= indent
         if not stripped or heading_level(stripped):
@@ -797,11 +800,12 @@ def apply(
         if kind == "override" and verbatim:
             body = body[: span[0]] + (item.get("text") or "") + body[span[1] :]
             continue
-        new = (item.get("text") or "").rstrip("\n") if kind == "override" else ""
+        new = (item.get("text") or "").rstrip("\r\n") if kind == "override" else ""
         old = body[span[0] : span[1]]
         if new:
             new += old[len(old.rstrip("\r\n")) :]
-        if kind == "override" and item.get("rule") and not _MARKED.match(new):
+        marked = _MARKED.match(new.lstrip("\r\n"))
+        if kind == "override" and item.get("rule") and not marked:
             marker = _MARKED.match(old)
             new = (marker[0] if marker else "") + new
         body = body[: span[0]] + new + body[span[1] :]
