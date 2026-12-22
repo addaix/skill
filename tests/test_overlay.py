@@ -465,3 +465,45 @@ def test_a_stamp_is_written_only_as_it_can_be_read():
         ov.stamp("a\n", marker="tool", source="s", comment=("//", ""))
     quoted = "x " + ov.stamp("a\n", marker="tool", source="s", comment=ov.HASH_COMMENT)
     assert ov.unstamp(quoted, marker="tool") == (None, quoted)
+
+
+def _override(base, text, rule="DC-2"):
+    item = {"id": "A-1", "kind": "override", "rule": rule, "text": text}
+    return ov.apply(base, {"items": [item]})
+
+
+@pytest.mark.parametrize(
+    "marker", ["- ", "* ", "+ ", "-   ", "2. ", "12) ", "  - ", "\t* ", ""]
+)
+@pytest.mark.parametrize("eol", ["\n", "\r\n", "\r"])
+def test_an_override_keeps_the_marker_and_the_line_end_of_its_rule(marker, eol):
+    base = f"{marker}**DC-1** One.{eol}{marker}**DC-2** Two.{eol}{marker}**DC-3** Three.\n"
+    expected = base.replace("Two.", "New two.")
+    assert _override(base, "**DC-2** New two.") == expected
+    assert _override(base, "**DC-2** New two.\n") == expected
+
+
+def test_an_override_with_a_marker_of_its_own_keeps_that_one():
+    base = "- **DC-1** One.\n- **DC-2** Two.\n"
+    for new in ("* **DC-2** New.", "2. **DC-2** New.", "- New."):
+        assert _override(base, new) == f"- **DC-1** One.\n{new}\n"
+    assert _override(base, "*New* two.") == "- **DC-1** One.\n- *New* two.\n"
+
+
+@pytest.mark.parametrize("eol", ["\n", "\r\n", "\r"])
+def test_every_listed_rule_has_its_own_span(eol):
+    lines = ["# T", "- **TR-1** one", "  more", "1. **TR-2** two", "", "**TR-3** three"]
+    lines += ["", "```", "- **TR-4** an example", "```", "- **TR-4** four", "text"]
+    body = eol.join(lines) + eol
+    spans = {rid: ov.rule_span(body, rid) for rid in ov.rule_ids(body)}
+    assert {rid: body[a:b] for rid, (a, b) in spans.items()} == {
+        "TR-1": f"- **TR-1** one{eol}  more{eol}",
+        "TR-2": f"1. **TR-2** two{eol}",
+        "TR-3": f"**TR-3** three{eol}",
+        "TR-4": f"- **TR-4** four{eol}text{eol}",
+    }
+    assert ov.rule_span(body, "TR-9") is None
+
+
+def test_a_rule_shown_only_in_an_example_is_no_target():
+    assert ov.rule_span("```\n- **TR-1** an example\n```\n", "TR-1") is None
