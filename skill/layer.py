@@ -263,24 +263,39 @@ def render(overlay: dict, core_dir: str | Path) -> str:
     return _stamp(content)
 
 
-def _copy_resources(
+def _files_in_the_way(
     core_dir: Path, skill_dir: Path, previous: set[str], *, force: bool = False
 ) -> list[str]:
-    copied = []
+    """The layer's own files that stand where a file of the core goes: ``FileExistsError``,
+    unless ``force`` says to replace them. A folder there is never replaced."""
+    found = []
     for rel, src in _resource_files(core_dir).items():
         dst = skill_dir / rel
+        if dst.is_dir():
+            raise FileExistsError(f"{dst} is a folder where the core has a file {rel}")
         if (
-            not force
-            and dst.exists()
-            and rel not in previous
-            and dst.read_bytes() != src.read_bytes()
+            rel in previous
+            or not (dst.exists() or dst.is_symlink())
+            or (dst.is_file() and dst.read_bytes() == src.read_bytes())
         ):
+            continue
+        if not force:
             raise FileExistsError(
                 f"{dst} exists and is not a copy of the core's {rel}: "
                 "keep the layer's own files under a different name, or pass force to "
                 f"replace it (needed once when {LAYER_MARKER} was lost)"
             )
+        found.append(rel)
+    return found
+
+
+def _copy_resources(core_dir: Path, skill_dir: Path) -> list[str]:
+    copied = []
+    for rel, src in _resource_files(core_dir).items():
+        dst = skill_dir / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.is_symlink():  # replaced itself, never written through
+            dst.unlink()
         shutil.copy2(src, dst)
         copied.append(rel)
     return copied
@@ -327,12 +342,16 @@ def _previous_files(skill_dir: Path) -> set[str]:
     marker = _read_marker(skill_dir)
     if marker is not None:
         files = marker.get("files")
-        files = files if isinstance(files, list) else []
+        names = (
+            [f for f in files if isinstance(f, str)] if isinstance(files, list) else []
+        )
     else:
         metadata = _rendered_metadata(skill_dir / SKILL_FILE)
-        files = str(metadata.get("core-files") or "").split(",")
-    # one spelling per file: a list written on Windows may hold backslashes
-    names = {f.strip().replace("\\", "/") for f in files if isinstance(f, str)}
+        # one spelling per file: that list, written on Windows, holds backslashes
+        names = [
+            f.strip().replace("\\", "/")
+            for f in str(metadata.get("core-files") or "").split(",")
+        ]
     return set(filter(_is_copied_path, names))
 
 
@@ -343,7 +362,8 @@ def render_skill(
 
     Refuses (``status: "refused"``) when the lint finds an error, or when the existing
     SKILL.md was edited by hand (unless ``force``). A file in the way of one of the core's
-    raises ``FileExistsError``; ``force`` replaces it. Returns ``{status, path, findings}``.
+    raises ``FileExistsError``; ``force`` replaces it, and ``replaced`` names it. Returns
+    ``{status, path, findings}``.
     """
     skill_dir = Path(skill_dir)
     overlay = load_overlay(skill_dir)
@@ -368,11 +388,13 @@ def render_skill(
     if not write:
         return {**result, "status": "rendered", "text": text}
     previous = _previous_files(skill_dir)
-    copied = _copy_resources(core_dir, skill_dir, previous, force=force)
-    for stale in previous - set(copied):
+    replaced = _files_in_the_way(core_dir, skill_dir, previous, force=force)
+    # before the copy: on a case-insensitive disk a renamed file is the same file
+    for stale in previous - set(_resource_files(core_dir)):
         path = skill_dir / stale
         if path.is_file() or path.is_symlink():  # never a folder of that name
             path.unlink()
+    copied = _copy_resources(core_dir, skill_dir)
     target.write_text(text, encoding="utf-8")
     _write_marker(
         skill_dir,
@@ -380,7 +402,7 @@ def render_skill(
         fingerprint=core_fingerprint(core_dir),
         files=copied,
     )
-    return {**result, "status": "rendered", "copied": copied}
+    return {**result, "status": "rendered", "copied": copied, "replaced": replaced}
 
 
 def file_status(path: str | Path) -> str:
@@ -421,8 +443,10 @@ def check(skill_dir: str | Path, *, search_dirs=None) -> dict:
         }
     marker = _read_marker(skill_dir)
     if marker is None:
-        reasons.append(f"no {LAYER_MARKER} beside SKILL.md: render again to write it "
-                       "(with force if a file it copied changed in the core since)")
+        reasons.append(
+            f"no {LAYER_MARKER} beside SKILL.md: render again to write it "
+            "(with force if a file it copied changed in the core since)"
+        )
     elif marker.get("fingerprint") != core_fingerprint(core_dir):
         reasons.append(f"the core {marker.get('core')} changed since the render")
     fresh = _unstamp(render(overlay, core_dir))[1]

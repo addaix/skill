@@ -1,6 +1,7 @@
 """Layering a specialisation over a core skill: render, check, refuse."""
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -311,3 +312,38 @@ def test_a_file_list_that_names_a_folder_removes_nothing(layout):
     (spec / ".skill-layer.json").write_text(json.dumps(marker))
     assert render_skill(spec)["status"] == "rendered"
     assert (spec / "references" / "mine").is_dir()
+
+
+def test_force_names_what_it_replaces_and_never_writes_through_a_link(layout, tmp_path):
+    core, spec = layout
+    render_skill(spec)
+    (core / "references" / "notes.md").write_text("the core's\n")
+    outside = tmp_path / "outside.md"
+    outside.write_text("mine\n")
+    (spec / "references" / "notes.md").symlink_to(outside)
+    with pytest.raises(FileExistsError):
+        render_skill(spec)
+    assert render_skill(spec, force=True)["replaced"] == ["references/notes.md"]
+    assert outside.read_text() == "mine\n"
+    assert (spec / "references" / "notes.md").read_text() == "the core's\n"
+
+
+def test_a_folder_in_the_way_is_never_replaced(layout):
+    core, spec = layout
+    render_skill(spec)
+    (core / "references" / "notes.md").write_text("the core's\n")
+    (spec / "references" / "notes.md").mkdir()
+    with pytest.raises(FileExistsError, match="folder"):
+        render_skill(spec, force=True)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a backslash separates folders there")
+def test_a_backslash_in_a_file_name_is_no_folder(layout):
+    core, spec = layout
+    (core / "references" / "a\\b.md").write_text("the core's\n")
+    render_skill(spec)
+    own = spec / "references" / "a" / "b.md"
+    own.parent.mkdir()
+    own.write_text("mine\n")
+    render_skill(spec)
+    assert own.read_text() == "mine\n"
