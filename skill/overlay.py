@@ -224,7 +224,13 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
     >>> sorted(fenced_lines(["> ```md", "> x", "> ```", "y"]))
     [0, 1, 2]
     """
-    inside: set[int] = set()
+    return {i for block in _code_blocks(lines) for i in block}
+
+
+def _code_blocks(lines: Sequence[str]) -> list[range]:
+    """The fenced code blocks of *lines*, each the range of its lines, as
+    :func:`fenced_lines` reads them."""
+    blocks: list[range] = []
     # an unclosed fence: how far it was looked for, and its length. A like one opened before
     # that line, as long or longer, is not closed either, so a run of stray openers is read
     # once, not once from each of them
@@ -245,9 +251,9 @@ def fenced_lines(lines: Sequence[str]) -> set[int]:
             unclosed[like] = (end, fence.length)
             i += 1
             continue
-        inside.update(range(i, end + 1))
+        blocks.append(range(i, end + 1))
         i = end + 1
-    return inside
+    return blocks
 
 
 def rule_ids(body: str) -> list[str]:
@@ -269,6 +275,10 @@ def rule_ids(body: str) -> list[str]:
         for m in [pattern.match(line)]
         if m
     ]
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
 
 
 def _rule_lines(body: str, rule_id: str) -> list[int]:
@@ -296,19 +306,21 @@ def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
     texts = [ln.rstrip("\r\n") for ln in lines]
     first = at[0]
     indent = len(rule_line(rule_id).match(texts[first])["indent"])
-    last, fenced, nested = first + 1, fenced_lines(texts), None
+    last = first + 1
+    # the lines of the rule's own code go with it, whatever they look like, or half a fence
+    # would stay behind: those of a block at the margin, but for its first; those of a block
+    # in the item only while they are in it, as one that never closes ends with the item
+    code = {
+        i: _indent(texts[block[0]]) > indent
+        for block in _code_blocks(texts)
+        for i in block[1:]
+    }
     for i, line in enumerate(texts[first + 1 :], first + 1):
         stripped = line.lstrip()
         outside = len(line) - len(stripped) <= indent
-        if i in fenced:  # the rule's own code: whole, or half a fence would stay behind
-            nested = not outside if nested is None else nested
-            opens_item = _MARKED.match(stripped) and _FENCE_OPEN.match(line)
-            # a block in the item ends with the item, closed or not
-            if stripped and outside and (nested or opens_item):
-                break
+        if i in code and not (code[i] and outside and stripped):
             last += 1
             continue
-        nested = None
         if not stripped or heading_level(stripped):
             break
         if outside and (_MARKED.match(stripped) or "**" in stripped[:4]):

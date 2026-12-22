@@ -547,3 +547,21 @@ def test_a_code_block_at_the_margin_right_under_a_rule_goes_with_it():
     rule = "- **TR-1** one\n```\n- x\n\n- **TR-9** an example\n```\n"
     a, b = ov.rule_span(rule + "- **TR-2** two\n", "TR-1")
     assert (a, b) == (0, len(rule))
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        "- **TR-1** one\n  ```sh\n  x\n```\n",  # its fence closed at the margin
+        "- **TR-1** one\n  ```sh\n  cat <<E\nx\nE\n  ```\n",
+        "**TR-1** one\n  ```sh\nx\n  ```\n",
+        "- **TR-1** one\n```md\n- ```sh\n```\n",
+        "- **TR-1** one\n```\nc\n```\n  ```sh\n  x\n",  # a second one that never closes
+    ],
+)
+def test_a_rule_goes_with_all_of_its_code_and_no_more(rule):
+    mark = "- " if rule.startswith("- ") else ""
+    body = f"{rule}{mark}**TR-2** two\n  ```sh\n  y\n  ```\n"
+    assert ov.rule_span(body, "TR-1") == (0, len(rule))
+    if "TR-2" in ov.rule_ids(body):  # else a fence that never closes hides it from all
+        assert ov.rule_span(body, "TR-2") == (len(rule), len(body))
