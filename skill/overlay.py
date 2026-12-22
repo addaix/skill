@@ -548,10 +548,12 @@ def lint(
     seen: set[str] = set()
     targets: dict[tuple, str] = {}
     for item in overlay.get("items") or []:
-        iid = item.get("id") or "?"
+        no_id = item.get("id") in (None, "")
+        iid = "?" if no_id else item["id"]
         kind = item.get("kind")
-        if not item.get("id"):
-            add("error" if kind == "add" else "warning", "no-id", iid,
+        written = kind == "add" and item.get("status", "active") == "active"
+        if no_id:
+            add("error" if written else "warning", "no-id", iid,
                 "every item has an id: an added one is written with it")  # fmt: skip
         elif iid in seen:
             add("error", "duplicate-id", iid, "two items share this id")
@@ -571,38 +573,8 @@ def lint(
             add("error", "no-text", iid, f"a {kind} item needs text")
         if item.get("status", "active") != "active":
             continue
-        found = None
-        if kind not in ("override", "remove"):
-            pass
-        elif not (item.get("rule") or (item.get("anchor") or {}).get("quote")):
-            add(
-                "error", "no-target", iid, f"a {kind} item needs a rule ID or an anchor"
-            )
-        elif item.get("rule") and len(rule_line(item["rule"]).findall(base_body)) > 1:
-            add("error", "rule-id-twice", iid,
-                f"the core has {item['rule']} more than once: it must be unique")  # fmt: skip
-        elif (found := locate(base_body, item)) is None:
-            add("error", "target-missing", iid,
-                f"target not found in the core: {item.get('rule') or item.get('anchor')}; "
-                "the core changed: re-anchor or retire this item")  # fmt: skip
-        target = item.get("rule") or (item.get("anchor") or {}).get("quote")
-        if kind in ("override", "remove") and target:
-            key = (item.get("rule"), str(item.get("anchor")))
-            if key in targets:
-                add("error", "target-twice", iid, f"{targets[key]} acts on it too")
-            targets[key] = iid
-        if found is not None:
-            if not item.get("rule"):
-                add("warning", "quote-anchor", iid,
-                    "anchored by quote, not rule ID: fragile when the core is reworded; "
-                    "ask the core for a rule ID or an extension point")  # fmt: skip
-            start, end = found
-            if kind == "override" and any(
-                f"`{k}`" in base_body[start:end] for k in points
-            ):
-                add("warning", "override-of-extension", iid,
-                    f"{item.get('rule') or 'this passage'} uses an extension point: "
-                    "set the value instead of overriding the rule")  # fmt: skip
+        if kind in ("override", "remove"):
+            _lint_target(item, iid, base_body, points, targets, add=add)
         if item.get("class") == "mechanic" and item.get("forwarded") in (None, "no"):
             add("warning", "not-forwarded", iid,
                 "a mechanic (useful to every user of the core) belongs upstream: "
@@ -614,6 +586,38 @@ def lint(
             "consolidate them, or send mechanics upstream")  # fmt: skip
     _lint_frontmatter(overlay, base_meta or {}, limits, widens, add=add)
     return out
+
+
+def _lint_target(item, iid, base_body, points, targets, *, add) -> None:
+    """What an active override or removal acts on: there, once, and by a rule ID."""
+    kind, rule = item["kind"], item.get("rule")
+    target = rule or (item.get("anchor") or {}).get("quote")
+    found = None
+    if not target:
+        add("error", "no-target", iid, f"a {kind} item needs a rule ID or an anchor")
+        return
+    if rule and len(rule_line(rule).findall(base_body)) > 1:
+        add("error", "rule-id-twice", iid,
+            f"the core has {rule} more than once: it must be unique")  # fmt: skip
+    elif (found := locate(base_body, item)) is None:
+        add("error", "target-missing", iid,
+            f"target not found in the core: {rule or item.get('anchor')}; "
+            "the core changed: re-anchor or retire this item")  # fmt: skip
+    key = (rule, str(item.get("anchor")))
+    if key in targets:
+        add("error", "target-twice", iid, f"{targets[key]} acts on it too")
+    targets[key] = iid
+    if found is None:
+        return
+    if not rule:
+        add("warning", "quote-anchor", iid,
+            "anchored by quote, not rule ID: fragile when the core is reworded; "
+            "ask the core for a rule ID or an extension point")  # fmt: skip
+    start, end = found
+    if kind == "override" and any(f"`{k}`" in base_body[start:end] for k in points):
+        add("warning", "override-of-extension", iid,
+            f"{rule or 'this passage'} uses an extension point: "
+            "set the value instead of overriding the rule")  # fmt: skip
 
 
 def _lint_frontmatter(overlay, base_meta, limits, widens, *, add) -> None:
@@ -695,16 +699,16 @@ def _with_cell(row: str, cell: str) -> str:
 
 
 def drop_empty_bullets(body: str) -> str:
-    """*body* without the lines that hold only a list marker or a full stop, as removing the
+    """*body* without the lines that hold only a bullet or a full stop, as removing the
     words of a whole list item leaves them (a line inside a code fence is kept).
 
     >>> drop_empty_bullets("- a\\n- \\n- .\\n- b\\n")
     '- a\\n- b\\n'
     """
-    lines = body.split("\n")
-    skip = fenced_lines(lines)
+    lines = _lines(body, keepends=True)
+    skip = fenced_lines([ln.rstrip("\r\n") for ln in lines])
     left = {"-", "*", "+", ".", "- .", "* .", "+ ."}
-    return "\n".join(
+    return "".join(
         ln for i, ln in enumerate(lines) if i in skip or ln.strip() not in left
     )
 
@@ -805,14 +809,15 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-#: A version a host may write after its name in the marker (``mytool 0.1.2``).
-_VERSION = r" v?\d[^\s;]*"
+#: A version a host may write after its name in the marker (``0.1.2``, ``2``, ``0+local``).
+_VERSION = r" v?\d+(?:(?:\.\d+)+[^\s;]*|\+[^\s;]+)?"
 
 
 def mark_pattern(marker: str) -> re.Pattern:
     """The GENERATED line a host with *marker* writes, as an HTML comment or a ``#`` one,
     whatever version stands after its name: a file stamped by ``mytool 0.1`` is still its own
-    after an upgrade. The digest is group 1 or group 2.
+    after an upgrade. So a host's name must not itself end in a number standing alone. The
+    digest is group 1 or group 2.
 
     >>> bool(mark_pattern("mytool 0.2").search(stamp("a: 1\\n", marker="mytool 0.1", source="x")))
     True
@@ -839,7 +844,10 @@ def stamp(
 ) -> str:
     """*content* with the GENERATED line after its frontmatter: the digest of *content*,
     and *source* (what to change instead of this file), in *comment*
-    (:data:`HASH_COMMENT` for a YAML or TOML file)."""
+    (:data:`HASH_COMMENT` for a YAML or TOML file; the stamp is read back in these two
+    forms only)."""
+    if tuple(comment) not in (HTML_COMMENT, HASH_COMMENT):
+        raise ValueError(f"comment must be HTML_COMMENT or HASH_COMMENT, not {comment}")
     opens, closes = comment
     line = (
         f"{opens} GENERATED by {marker}; sha256={sha256_text(content)}. "
