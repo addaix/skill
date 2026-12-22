@@ -73,11 +73,11 @@ instead of living on as a local patch: :func:`check` lists them.
 
 from __future__ import annotations
 
-import hashlib
+import json
 import re
 import shutil
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
@@ -94,6 +94,8 @@ from skill.overlay import (  # noqa: F401  (re-exported: the engine is skill.ove
     rule_span,
     section_span,
 )
+from skill.tree import files_digest, tree_files
+from skill.util import LAYER_MARKER
 
 OVERLAY_FILE = "overlay.yaml"
 SKILL_FILE = "SKILL.md"
@@ -165,24 +167,21 @@ def find_core(
     )
 
 
-def _resource_files(core_dir: Path) -> list[Path]:
-    return sorted(
-        p
+def _resource_files(core_dir: Path) -> dict[str, Path]:
+    """``{path relative to the core: path}`` of the files copied beside the SKILL.md."""
+    return {
+        f"{sub}/{rel}": path
         for sub in RESOURCE_DIRS
-        if (core_dir / sub).is_dir()
-        for p in (core_dir / sub).rglob("*")
-        if p.is_file() and "__pycache__" not in p.parts
-    )
+        for rel, path in sorted(tree_files(core_dir / sub).items())
+        if path.is_file()  # not a dangling link
+    }
 
 
 def core_fingerprint(core_dir: str | Path) -> str:
     """A short hash of the core's SKILL.md and resources: changes when the core changes."""
     core_dir = Path(core_dir)
-    h = hashlib.sha256()
-    for p in [core_dir / SKILL_FILE, *_resource_files(core_dir)]:
-        h.update(str(p.relative_to(core_dir)).encode())
-        h.update(p.read_bytes())
-    return h.hexdigest()[:16]
+    files = {SKILL_FILE: core_dir / SKILL_FILE, **_resource_files(core_dir)}
+    return files_digest(files)[:16]
 
 
 def _git_commit(path: Path) -> str | None:
@@ -242,7 +241,6 @@ def render(overlay: dict, core_dir: str | Path) -> str:
     metadata = {
         **(overlay.get("metadata") or {}),
         "specialises": core_name,
-        "core-fingerprint": core_fingerprint(core_dir),
     }
     if commit := _git_commit(core_dir):
         metadata["core-commit"] = commit
@@ -267,8 +265,7 @@ def render(overlay: dict, core_dir: str | Path) -> str:
 
 def _copy_resources(core_dir: Path, skill_dir: Path, previous: set[str]) -> list[str]:
     copied = []
-    for src in _resource_files(core_dir):
-        rel = str(src.relative_to(core_dir))
+    for rel, src in _resource_files(core_dir).items():
         dst = skill_dir / rel
         if (
             dst.exists()
@@ -285,12 +282,52 @@ def _copy_resources(core_dir: Path, skill_dir: Path, previous: set[str]) -> list
     return copied
 
 
-def _previous_files(skill_md: Path) -> set[str]:
+def _read_marker(skill_dir: Path) -> dict | None:
+    """What the last render recorded, ``{core, fingerprint, files}``; ``None`` when absent."""
+    try:
+        data = json.loads((skill_dir / LAYER_MARKER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _write_marker(skill_dir: Path, *, core: str, fingerprint: str, files) -> None:
+    data = {"core": core, "fingerprint": fingerprint, "files": sorted(files)}
+    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+    (skill_dir / LAYER_MARKER).write_text(text, encoding="utf-8")
+
+
+def _rendered_metadata(skill_md: Path) -> dict:
     if not skill_md.exists():
-        return set()
+        return {}
     meta, _ = parse_frontmatter(skill_md.read_text(encoding="utf-8"))
-    files = ((meta.get("metadata") or {}).get("core-files")) or ""
-    return set(filter(None, files.split(",")))
+    metadata = meta.get("metadata")
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def _is_copied_path(rel) -> bool:
+    """Whether ``rel`` can be a file a render copied: the list decides what is removed.
+
+    >>> [_is_copied_path(p) for p in ("references/a.md", "references/../SKILL.md", "/etc/x", "notes/a.md", 3)]
+    [True, False, False, False, False]
+    """
+    if not isinstance(rel, str):
+        return False
+    parts = PurePosixPath(rel.replace("\\", "/")).parts
+    return len(parts) > 1 and parts[0] in RESOURCE_DIRS and ".." not in parts
+
+
+def _previous_files(skill_dir: Path) -> set[str]:
+    """The files the last render copied from the core: from the layer marker, or from the
+    ``core-files`` metadata of a SKILL.md rendered before there was one."""
+    marker = _read_marker(skill_dir)
+    if marker is not None:
+        files = marker.get("files")
+        files = files if isinstance(files, list) else []
+    else:
+        metadata = _rendered_metadata(skill_dir / SKILL_FILE)
+        files = str(metadata.get("core-files") or "").split(",")
+    return set(filter(_is_copied_path, files))
 
 
 def render_skill(
@@ -323,15 +360,17 @@ def render_skill(
     text = render(overlay, core_dir)
     if not write:
         return {**result, "status": "rendered", "text": text}
-    previous = _previous_files(target)
+    previous = _previous_files(skill_dir)
     copied = _copy_resources(core_dir, skill_dir, previous)
-    if copied:  # record the copied files, then re-stamp
-        meta, body = parse_frontmatter(_unstamp(text)[1])
-        meta["metadata"]["core-files"] = ",".join(copied)
-        text = _stamp(render_frontmatter(meta) + body)
     for stale in previous - set(copied):
         (skill_dir / stale).unlink(missing_ok=True)
     target.write_text(text, encoding="utf-8")
+    _write_marker(
+        skill_dir,
+        core=_rendered_metadata(target)["specialises"],
+        fingerprint=core_fingerprint(core_dir),
+        files=copied,
+    )
     return {**result, "status": "rendered", "copied": copied}
 
 
@@ -371,13 +410,14 @@ def check(skill_dir: str | Path, *, search_dirs=None) -> dict:
             "status": "hand-edited",
             "reasons": ["SKILL.md was edited by hand"],
         }
-    meta, _ = parse_frontmatter(target.read_text(encoding="utf-8"))
-    md = meta.get("metadata") or {}
-    if md.get("core-fingerprint") != core_fingerprint(core_dir):
-        reasons.append(f"the core {md.get('specialises')} changed since the render")
+    marker = _read_marker(skill_dir)
+    if marker is None:
+        reasons.append(f"no {LAYER_MARKER} beside SKILL.md: render again to write it")
+    elif marker.get("fingerprint") != core_fingerprint(core_dir):
+        reasons.append(f"the core {marker.get('core')} changed since the render")
     fresh = _unstamp(render(overlay, core_dir))[1]
     current = _unstamp(target.read_text(encoding="utf-8"))[1]
-    strip = lambda t: re.sub(r"\n  core-(files|commit): [^\n]*", "", t)  # noqa: E731
+    strip = lambda t: re.sub(r"\n  core-commit: [^\n]*", "", t)  # noqa: E731
     if not reasons and strip(fresh) != strip(current):
         reasons.append(f"{OVERLAY_FILE} changed since the render")
     return {**out, "status": "stale" if reasons else "current", "reasons": reasons}
