@@ -1,5 +1,7 @@
 """The host-agnostic overlay engine (skill.overlay): the parts a second host passes in."""
 
+from datetime import date
+
 import pytest
 
 from skill import overlay as ov
@@ -386,7 +388,7 @@ def test_a_long_line_of_version_parts_is_read_in_linear_time():
     assert time.perf_counter() - start < 1
 
 
-@pytest.mark.parametrize("anchor", ["Rules", ["Rules"], {"quote": ["Never"]}, {"heading": "Rules"}, 3])  # fmt: skip
+@pytest.mark.parametrize("anchor", ["Rules", ["Rules"], {"quote": ["Never"]}, {"heading": "Rules"}, 3, {"quote": "Never guess.", "heading": 3}])  # fmt: skip
 @pytest.mark.parametrize("kind", ["override", "remove"])
 def test_an_anchor_without_a_quote_is_no_target(kind, anchor):
     item = {"id": "A-1", "kind": kind, "anchor": anchor, "text": "x", "reason": "r"}
@@ -401,7 +403,12 @@ def test_a_rule_or_text_that_is_no_text_is_an_error(key, code, bad):
     assert code in [f["code"] for f in ov.lint({"items": [item]}, LISTED)]
 
 
-@pytest.mark.parametrize("bad", [[], {}, ["A-1"], False, True, 1.5])
+def test_a_rule_that_is_no_text_is_not_passed_over_for_the_anchor():
+    item = {**_quoting("A-1", "remove", "Never guess."), "rule": 3}
+    assert "no-target" in [f["code"] for f in ov.lint({"items": [item]}, LISTED)]
+
+
+@pytest.mark.parametrize("bad", [[], {}, ["A-1"], False, True, 1.5, date(2026, 10, 1)])
 def test_an_id_that_is_no_word_is_an_error(bad):
     item = {"id": bad, "kind": "add", "text": "x", "reason": "r", "origin": "o"}
     found = ov.lint({"items": [item, item]}, LISTED)

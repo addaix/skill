@@ -300,7 +300,7 @@ def locate(body: str, item: Mapping) -> tuple[int, int] | None:
     quote = _quote(item)
     if not quote:
         return None
-    span = section_span(body, anchor.get("heading"))
+    span = section_span(body, _written(anchor, "heading") or None)
     if span is None:
         return None
     at = body.find(quote, *span)
@@ -311,7 +311,11 @@ def _quote(item: Mapping) -> str:
     """The passage an item is anchored by; empty when its ``anchor`` is none (a bare string,
     a list)."""
     anchor = item.get("anchor")
-    return _written(anchor, "quote") if isinstance(anchor, Mapping) else ""
+    if not isinstance(anchor, Mapping) or not isinstance(
+        anchor.get("heading"), (str, type(None))
+    ):
+        return ""
+    return _written(anchor, "quote")
 
 
 def _written(item: Mapping, key: str) -> str:
@@ -573,8 +577,8 @@ def lint(
                 "every item has an id: an added one is written with it")  # fmt: skip
         elif bad_id:
             add("error", "bad-id", iid,
-                "an id is a word (YAML reads an unquoted no, yes, on and off as true or "
-                "false: quote it)")  # fmt: skip
+                "an id is a word: quote it (YAML reads an unquoted no, yes, on and off as "
+                "true or false, 1.2 as a number, 2026-10-01 as a date)")  # fmt: skip
         elif iid in seen:
             add("error", "duplicate-id", iid, "two items share this id")
         seen.add(iid)
@@ -612,9 +616,9 @@ def _lint_target(item, iid, base_body, points, targets, *, add) -> None:
     """What an active override or removal acts on: there, once, and by a rule ID."""
     kind, rule = item["kind"], _written(item, "rule")
     found = None
-    if not (rule or _quote(item)):
+    if not rule and item.get("rule") not in (None, "") or not (rule or _quote(item)):
         add("error", "no-target", iid,
-            f"a {kind} item needs a rule ID or an anchor (anchor: {{quote: ...}})")  # fmt: skip
+            f"a {kind} item needs a rule ID (text) or an anchor (anchor: {{quote: ...}})")  # fmt: skip
         return
     if rule and len(rule_line(rule).findall(base_body)) > 1:
         add("error", "rule-id-twice", iid,
@@ -837,7 +841,7 @@ _VERSION = r" v?(?:\d+!)?\d+(?:(?:a|b|rc)\d+)?(?:\.\d[^\s;]*|\+[^\s;]+)?"
 def mark_pattern(marker: str) -> re.Pattern:
     """The GENERATED line a host with *marker* writes, as an HTML comment or a ``#`` one,
     whatever version stands after its name: a file stamped by ``mytool 0.1`` is still its own
-    after an upgrade. So a host's name must not itself end in a number standing alone. The
+    after an upgrade. So a host's name must not itself end in a number standing alone, or in a version ("3b1"). The
     digest is group 1 or group 2.
 
     >>> bool(mark_pattern("mytool 0.2").search(stamp("a: 1\\n", marker="mytool 0.1", source="x")))
