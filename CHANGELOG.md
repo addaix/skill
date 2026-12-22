@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.45] - 2026-12-22
+
+- The overlay lint names malformed anchors, ids and rules; a stamp survives any version of its host ([#69](https://github.com/addaix/skill/issues/69)) ([#70](https://github.com/addaix/skill/pull/70))
+
 ## [0.1.44] - 2026-12-22
 
 - overlay: the knobs a second host needs to use the engine ([#60](https://github.com/addaix/skill/issues/60)) ([#68](https://github.com/addaix/skill/pull/68))
