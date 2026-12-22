@@ -296,13 +296,19 @@ def rule_span(body: str, rule_id: str) -> tuple[int, int] | None:
     texts = [ln.rstrip("\r\n") for ln in lines]
     first = at[0]
     indent = len(rule_line(rule_id).match(texts[first])["indent"])
-    last, fenced = first + 1, fenced_lines(texts)
+    last, fenced, nested = first + 1, fenced_lines(texts), None
     for i, line in enumerate(texts[first + 1 :], first + 1):
-        if i in fenced:  # the rule's own code: whole, or half a fence would stay behind
-            last += 1
-            continue
         stripped = line.lstrip()
         outside = len(line) - len(stripped) <= indent
+        if i in fenced:  # the rule's own code: whole, or half a fence would stay behind
+            nested = not outside if nested is None else nested
+            opens_item = _MARKED.match(stripped) and _FENCE_OPEN.match(line)
+            # a block in the item ends with the item, closed or not
+            if stripped and outside and (nested or opens_item):
+                break
+            last += 1
+            continue
+        nested = None
         if not stripped or heading_level(stripped):
             break
         if outside and (_MARKED.match(stripped) or "**" in stripped[:4]):

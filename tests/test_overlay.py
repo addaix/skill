@@ -526,3 +526,24 @@ def test_a_rule_shown_in_an_example_is_no_second_one_to_the_lint():
     item = {"id": "A-1", "kind": "override", "rule": "TR-1", "text": "**TR-1** new"}
     found = ov.lint({"name": "x", "items": [item]}, base_body=base)
     assert not {"rule-id-twice", "target-missing"} & {f["code"] for f in found}
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        "- ```sh\n  keep me\n  ```\n- **TR-2** two\n",  # an item that opens with a fence
+        "1. ```sh\n   keep me\n   ```\n",
+        "- **TR-2** two\n  ```sh\n  y\n  ```\n- **TR-3** three\n",
+    ],
+)
+@pytest.mark.parametrize("code", ["", "  ```sh\n  x\n  ```\n", "  ```sh\n  x\n"])
+def test_a_rule_never_takes_the_item_after_it(code, after):
+    rule = f"- **TR-1** one\n{code}"
+    a, b = ov.rule_span(rule + after, "TR-1")
+    assert (rule + after)[a:b] == rule
+
+
+def test_a_code_block_at_the_margin_right_under_a_rule_goes_with_it():
+    rule = "- **TR-1** one\n```\n- x\n\n- **TR-9** an example\n```\n"
+    a, b = ov.rule_span(rule + "- **TR-2** two\n", "TR-1")
+    assert (a, b) == (0, len(rule))
