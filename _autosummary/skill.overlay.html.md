@@ -83,7 +83,7 @@ frontmatter:                    # per field: value, reason, origin, approved_by
 | [`mark_pattern`](#skill.overlay.mark_pattern)(marker)                             | The GENERATED line a host with *marker* writes, as an HTML comment or a `#` one, whatever version stands after its name: a file stamped by `mytool 0.1` is still its own after an upgrade.                                                                      |
 | [`rule_ids`](#skill.overlay.rule_ids)(body)                                   | Every rule ID a line of *body* opens with, in order (repeats kept), outside fenced code blocks (an example of a rule is not the rule).                                                                                                                          |
 | [`rule_line`](#skill.overlay.rule_line)(rule_id, \*[, literal])                | A line that opens with the bold rule ID (a list item, a numbered item or a paragraph).                                                                                                                                                                          |
-| [`rule_span`](#skill.overlay.rule_span)(body, rule_id)                         | Span of the rule whose line starts `**<rule_id>**`, through its continuation lines.                                                                                                                                                                             |
+| [`rule_span`](#skill.overlay.rule_span)(body, rule_id)                         | Span of the rule whose line starts `**<rule_id>**`, through its continuation lines: the first such line that [`rule_ids()`](#skill.overlay.rule_ids) lists, so not an example in a code block.                                              |
 | [`section_span`](#skill.overlay.section_span)(body, heading)                      | Character span of the section under `heading` (to the next heading of its level).                                                                                                                                                                               |
 | [`set_values`](#skill.overlay.set_values)(body, values, \*[, set_by, heading])  | *body* with the extension points' values set in their table rows: each row's own line in the section, outside fenced code blocks (never an example of it), with only its second cell replaced and every other byte of the row kept, between single outer pipes. |
 | `sha256_text`(text)                                                                               |                                                                                                                                                                                                                                                                 |
@@ -357,7 +357,8 @@ A line that opens with the bold rule ID (a list item, a numbered item or a parag
 
 ### skill.overlay.rule_span(body, rule_id)
 
-Span of the rule whose line starts `**<rule_id>**`, through its continuation lines.
+Span of the rule whose line starts `**<rule_id>**`, through its continuation lines:
+the first such line that [`rule_ids()`](#skill.overlay.rule_ids) lists, so not an example in a code block.
 
 ```pycon
 >>> b = "- **TR-1** one\n  more\n- **TR-2** two\n"

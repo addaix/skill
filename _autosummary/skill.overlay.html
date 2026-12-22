@@ -260,7 +260,7 @@ files (a version after the name may change), and the comment that line is writte
 <td><p>A line that opens with the bold rule ID (a list item, a numbered item or a paragraph).</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#skill.overlay.rule_span" title="skill.overlay.rule_span"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rule_span</span></code></a>(body, rule_id)</p></td>
-<td><p>Span of the rule whose line starts <code class="docutils literal notranslate"><span class="pre">**&lt;rule_id&gt;**</span></code>, through its continuation lines.</p></td>
+<td><p>Span of the rule whose line starts <code class="docutils literal notranslate"><span class="pre">**&lt;rule_id&gt;**</span></code>, through its continuation lines: the first such line that <a class="reference internal" href="#skill.overlay.rule_ids" title="skill.overlay.rule_ids"><code class="xref py py-func docutils literal notranslate"><span class="pre">rule_ids()</span></code></a> lists, so not an example in a code block.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#skill.overlay.section_span" title="skill.overlay.section_span"><code class="xref py py-obj docutils literal notranslate"><span class="pre">section_span</span></code></a>(body, heading)</p></td>
 <td><p>Character span of the section under <code class="docutils literal notranslate"><span class="pre">heading</span></code> (to the next heading of its level).</p></td>
@@ -584,7 +584,8 @@ code blocks (an example of a rule is not the rule).</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="skill.overlay.rule_span">
 <span class="sig-prename descclassname"><span class="pre">skill.overlay.</span></span><span class="sig-name descname"><span class="pre">rule_span</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">body</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rule_id</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/overlay.html#rule_span"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.overlay.rule_span" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.overlay.rule_span'">¶</a></dt>
-<dd><p>Span of the rule whose line starts <code class="docutils literal notranslate"><span class="pre">**&lt;rule_id&gt;**</span></code>, through its continuation lines.</p>
+<dd><p>Span of the rule whose line starts <code class="docutils literal notranslate"><span class="pre">**&lt;rule_id&gt;**</span></code>, through its continuation lines:
+the first such line that <a class="reference internal" href="#skill.overlay.rule_ids" title="skill.overlay.rule_ids"><code class="xref py py-func docutils literal notranslate"><span class="pre">rule_ids()</span></code></a> lists, so not an example in a code block.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="n">b</span> <span class="o">=</span> <span class="s2">"- **TR-1** one</span><span class="se">\n</span><span class="s2">  more</span><span class="se">\n</span><span class="s2">- **TR-2** two</span><span class="se">\n</span><span class="s2">"</span>
 </span><span id="line-2"><span class="gp">&gt;&gt;&gt; </span><span class="n">s</span> <span class="o">=</span> <span class="n">rule_span</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="s2">"TR-1"</span><span class="p">);</span> <span class="n">b</span><span class="p">[</span><span class="n">s</span><span class="p">[</span><span class="mi">0</span><span class="p">]:</span><span class="n">s</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span>
 </span><span id="line-3"><span class="go">'- **TR-1** one\n  more\n'</span>
@@ -704,7 +705,7 @@ whenever it changes.</p>
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=6a0a5382"></script>
+<script src="../_static/documentation_options.js?v=f98a5df1"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

@@ -1,19 +1,19 @@
 # About this build
 
-This documentation was built on **2026-12-22 07:35 UTC** from commit 4fe2509 on branch master, for **skill 0.1.44** (from pyproject.toml).
+This documentation was built on **2026-12-22 14:37 UTC** from commit ddbfe8c on branch master, for **skill 0.1.46** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.44) is behind the latest release on PyPI (0.1.45): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.46) is ahead of the latest release on PyPI (0.1.45): these docs describe unreleased code.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 4fe2509c8fa9cbd18733556cbdad6f594572d285 |
+| Commit              | ddbfe8c896e32f0f5cb89631b8458554ef0787de |
 | Branch              | master                                   |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.1.46                                   |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/skill          |
 
@@ -22,9 +22,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51001397261                                                                   |
+| Run          | 51083959033                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 4fe2509c8fa9cbd18733556cbdad6f594572d285 (in the history of the built commit) |
+| Event commit | 86552ae2ef5929f9125a0a2d4f5e5fe6645ba1bb (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +49,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.45, newer than the documented version (0.1.44).
+Latest release: 0.1.45, older than the documented version (0.1.46).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 4fe2509c8fa9cbd18733556cbdad6f594572d285
+git checkout ddbfe8c896e32f0f5cb89631b8458554ef0787de
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -1,4 +1,4 @@
-> built 2026-12-22 07:35 UTC from 4fe2509 (master) · skill 0.1.44. Details: build_info.json
+> built 2026-12-22 14:37 UTC from ddbfe8c (master) · skill 0.1.46. Details: build_info.json
 
 # index.html.md
 
@@ -1531,7 +1531,7 @@ frontmatter:                    # per field: value, reason, origin, approved_by
 | [`mark_pattern`](_autosummary/skill.overlay.html.md#skill.overlay.mark_pattern)(marker)                             | The GENERATED line a host with *marker* writes, as an HTML comment or a `#` one, whatever version stands after its name: a file stamped by `mytool 0.1` is still its own after an upgrade.                                                                      |
 | [`rule_ids`](_autosummary/skill.overlay.html.md#skill.overlay.rule_ids)(body)                                   | Every rule ID a line of *body* opens with, in order (repeats kept), outside fenced code blocks (an example of a rule is not the rule).                                                                                                                          |
 | [`rule_line`](_autosummary/skill.overlay.html.md#skill.overlay.rule_line)(rule_id, \*[, literal])                | A line that opens with the bold rule ID (a list item, a numbered item or a paragraph).                                                                                                                                                                          |
-| [`rule_span`](_autosummary/skill.overlay.html.md#skill.overlay.rule_span)(body, rule_id)                         | Span of the rule whose line starts `**<rule_id>**`, through its continuation lines.                                                                                                                                                                             |
+| [`rule_span`](_autosummary/skill.overlay.html.md#skill.overlay.rule_span)(body, rule_id)                         | Span of the rule whose line starts `**<rule_id>**`, through its continuation lines: the first such line that [`rule_ids()`](_autosummary/skill.overlay.html.md#skill.overlay.rule_ids) lists, so not an example in a code block.                                              |
 | [`section_span`](_autosummary/skill.overlay.html.md#skill.overlay.section_span)(body, heading)                      | Character span of the section under `heading` (to the next heading of its level).                                                                                                                                                                               |
 | [`set_values`](_autosummary/skill.overlay.html.md#skill.overlay.set_values)(body, values, \*[, set_by, heading])  | *body* with the extension points' values set in their table rows: each row's own line in the section, outside fenced code blocks (never an example of it), with only its second cell replaced and every other byte of the row kept, between single outer pipes. |
 | `sha256_text`(text)                                                                               |                                                                                                                                                                                                                                                                 |
@@ -1805,7 +1805,8 @@ A line that opens with the bold rule ID (a list item, a numbered item or a parag
 
 ### skill.overlay.rule_span(body, rule_id)
 
-Span of the rule whose line starts `**<rule_id>**`, through its continuation lines.
+Span of the rule whose line starts `**<rule_id>**`, through its continuation lines:
+the first such line that [`rule_ids()`](_autosummary/skill.overlay.html.md#skill.overlay.rule_ids) lists, so not an example in a code block.
 
 ```pycon
 >>> b = "- **TR-1** one\n  more\n- **TR-2** two\n"
@@ -2816,20 +2817,20 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 07:35 UTC** from commit 4fe2509 on branch master, for **skill 0.1.44** (from pyproject.toml).
+This documentation was built on **2026-12-22 14:37 UTC** from commit ddbfe8c on branch master, for **skill 0.1.46** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.44) is behind the latest release on PyPI (0.1.45): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.46) is ahead of the latest release on PyPI (0.1.45): these docs describe unreleased code.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 4fe2509c8fa9cbd18733556cbdad6f594572d285 |
+| Commit              | ddbfe8c896e32f0f5cb89631b8458554ef0787de |
 | Branch              | master                                   |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.1.46                                   |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/skill          |
 
@@ -2838,9 +2839,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51001397261                                                                   |
+| Run          | 51083959033                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 4fe2509c8fa9cbd18733556cbdad6f594572d285 (in the history of the built commit) |
+| Event commit | 86552ae2ef5929f9125a0a2d4f5e5fe6645ba1bb (in the history of the built commit) |
 
 ## Tools
 
@@ -2865,13 +2866,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.45, newer than the documented version (0.1.44).
+Latest release: 0.1.45, older than the documented version (0.1.46).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 4fe2509c8fa9cbd18733556cbdad6f594572d285
+git checkout ddbfe8c896e32f0f5cb89631b8458554ef0787de
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

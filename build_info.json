@@ -1,32 +1,34 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T07:35:33Z",
+  "built_at": "2026-12-22T14:37:40Z",
   "package": {
     "name": "skill",
-    "version": "0.1.44",
+    "version": "0.1.46",
     "display_name": "skill",
     "source": "pyproject.toml"
   },
   "git": {
     "available": true,
-    "commit": "4fe2509c8fa9cbd18733556cbdad6f594572d285",
-    "short_commit": "4fe2509",
+    "commit": "ddbfe8c896e32f0f5cb89631b8458554ef0787de",
+    "short_commit": "ddbfe8c",
     "branch": "master",
-    "tags": [],
+    "tags": [
+      "0.1.46"
+    ],
     "dirty": false,
     "remote_url": "https://github.com/addaix/skill",
-    "commit_url": "https://github.com/addaix/skill/commit/4fe2509c8fa9cbd18733556cbdad6f594572d285",
+    "commit_url": "https://github.com/addaix/skill/commit/ddbfe8c896e32f0f5cb89631b8458554ef0787de",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/skill",
-    "sha": "4fe2509c8fa9cbd18733556cbdad6f594572d285",
+    "sha": "86552ae2ef5929f9125a0a2d4f5e5fe6645ba1bb",
     "sha_in_history": true,
     "ref": "refs/heads/master",
     "ref_name": "master",
-    "run_id": "51001397261",
-    "run_url": "https://github.com/addaix/skill/actions/runs/51001397261",
+    "run_id": "51083959033",
+    "run_url": "https://github.com/addaix/skill/actions/runs/51083959033",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -61,15 +63,15 @@
   "pypi": {
     "checked": true,
     "latest": "0.1.45",
-    "relation": "behind",
+    "relation": "ahead",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout 4fe2509c8fa9cbd18733556cbdad6f594572d285\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout ddbfe8c896e32f0f5cb89631b8458554ef0787de\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
     "aligned": false,
     "notes": [
-      "The documented version (0.1.44) is behind the latest release on PyPI (0.1.45): `pip install skill` gives newer code than these docs describe."
+      "The documented version (0.1.46) is ahead of the latest release on PyPI (0.1.45): these docs describe unreleased code."
     ]
   }
 }
