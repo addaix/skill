@@ -74,6 +74,7 @@ instead of living on as a local patch: :func:`check` lists them.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -267,10 +268,17 @@ def _files_in_the_way(
     core_dir: Path, skill_dir: Path, previous: set[str], *, force: bool = False
 ) -> list[str]:
     """The layer's own files that stand where a file of the core goes: ``FileExistsError``,
-    unless ``force`` says to replace them. A folder there is never replaced."""
+    unless ``force`` says to replace them. Never replaced: a folder there, a file where a
+    folder has to go, and a file reached through a linked folder."""
     found = []
-    for rel, src in _resource_files(core_dir).items():
+    core_files = _resource_files(core_dir)
+    stale = previous - set(core_files)  # removed before the copy
+    for rel, src in core_files.items():
         dst = skill_dir / rel
+        for folder in PurePosixPath(rel).parents[:-1]:
+            at = skill_dir / folder
+            if at.exists() and not at.is_dir() and str(folder) not in stale:
+                raise FileExistsError(f"{at} is a file where the core has a folder")
         if dst.is_dir():
             raise FileExistsError(f"{dst} is a folder where the core has a file {rel}")
         if (
@@ -284,6 +292,10 @@ def _files_in_the_way(
                 f"{dst} exists and is not a copy of the core's {rel}: "
                 "keep the layer's own files under a different name, or pass force to "
                 f"replace it (needed once when {LAYER_MARKER} was lost)"
+            )
+        if dst.parent.resolve() != skill_dir.resolve() / PurePosixPath(rel).parent:
+            raise FileExistsError(
+                f"{dst} is not a copy of the core's {rel}, and stands in a linked folder"
             )
         found.append(rel)
     return found
@@ -347,9 +359,12 @@ def _previous_files(skill_dir: Path) -> set[str]:
         )
     else:
         metadata = _rendered_metadata(skill_dir / SKILL_FILE)
-        # one spelling per file: that list, written on Windows, holds backslashes
+        # one spelling per file: that list, written on Windows, holds backslashes (elsewhere
+        # a name may hold one)
         names = [
-            f.strip().replace("\\", "/")
+            f
+            if os.sep == "/" and (skill_dir / f).is_file()
+            else f.strip().replace("\\", "/")
             for f in str(metadata.get("core-files") or "").split(",")
         ]
     return set(filter(_is_copied_path, names))

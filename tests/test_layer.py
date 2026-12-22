@@ -347,3 +347,46 @@ def test_a_backslash_in_a_file_name_is_no_folder(layout):
     own.write_text("mine\n")
     render_skill(spec)
     assert own.read_text() == "mine\n"
+
+
+def test_force_never_replaces_a_file_through_a_linked_folder(layout, tmp_path):
+    core, spec = layout
+    render_skill(spec)
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "notes.md").write_text("mine\n")
+    (spec / "references" / "sub").symlink_to(shared, target_is_directory=True)
+    (core / "references" / "sub").mkdir()
+    (core / "references" / "sub" / "notes.md").write_text("the core's\n")
+    with pytest.raises(FileExistsError, match="linked folder"):
+        render_skill(spec, force=True)
+    assert (shared / "notes.md").read_text() == "mine\n"
+
+
+def test_a_file_where_a_folder_has_to_go_stops_the_render_before_any_change(layout):
+    core, spec = layout
+    (core / "references" / "old.md").write_text("old\n")
+    render_skill(spec)
+    (core / "references" / "old.md").unlink()
+    (spec / "references" / "sub").write_text("mine\n")
+    (core / "references" / "sub").mkdir()
+    (core / "references" / "sub" / "a.md").write_text("a\n")
+    with pytest.raises(FileExistsError, match="folder"):
+        render_skill(spec, force=True)
+    assert (spec / "references" / "old.md").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a backslash separates folders there")
+def test_an_old_list_keeps_a_name_that_holds_a_backslash(layout):
+    core, spec = layout
+    (core / "references" / "a\\b.md").write_text("the core's\n")
+    render_skill(spec)
+    _as_rendered_before_the_marker(
+        spec, ["references/calendars.md", "references/a\\b.md"]
+    )
+    own = spec / "references" / "a" / "b.md"
+    own.parent.mkdir()
+    own.write_text("mine\n")
+    (core / "references" / "a\\b.md").write_text("changed\n")
+    assert render_skill(spec)["status"] == "rendered"
+    assert own.read_text() == "mine\n"
