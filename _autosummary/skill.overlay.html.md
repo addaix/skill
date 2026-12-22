@@ -321,7 +321,7 @@ Span an override or remove item acts on: by `rule` ID, or by `anchor` quote.
 
 The GENERATED line a host with *marker* writes, as an HTML comment or a `#` one,
 whatever version stands after its name: a file stamped by `mytool 0.1` is still its own
-after an upgrade. So a host’s name must not itself end in a number standing alone. The
+after an upgrade. So a host’s name must not itself end in a number standing alone, or in a version (“3b1”). The
 digest is group 1 or group 2.
 
 ```pycon
