@@ -1,12 +1,15 @@
 """Layering a specialisation over a core skill: render, check, refuse."""
 
+import json
+import os
+import shutil
 from pathlib import Path
 
 import pytest
 import yaml
 
-from skill.base import parse_frontmatter
-from skill.layer import check, file_status, lint, render_skill
+from skill.base import parse_frontmatter, render_frontmatter
+from skill.layer import check, core_fingerprint, file_status, lint, render_skill
 
 CORE = """---
 name: dates-core
@@ -204,3 +207,186 @@ def test_bad_status_and_duplicate_rule_id():
     }
     codes = {f["code"] for f in lint(ov, body)}
     assert {"rule-id-twice", "bad-status"} <= codes
+
+
+def _as_rendered_before_the_marker(spec, files):
+    """Rewrite a render as earlier versions left it: the record in the frontmatter."""
+    from skill.layer import LAYER_MARKER, _stamp, _unstamp
+
+    meta, body = parse_frontmatter(_unstamp((spec / "SKILL.md").read_text())[1])
+    meta["metadata"] |= {"core-fingerprint": "0" * 16, "core-files": ",".join(files)}
+    (spec / "SKILL.md").write_text(_stamp(render_frontmatter(meta) + body))
+    (spec / LAYER_MARKER).unlink()
+
+
+def test_the_marker_records_the_core_and_the_copied_files(layout, tmp_path):
+    core, spec = layout
+    (core / "references" / "__pycache__").mkdir()
+    (core / "references" / "__pycache__" / "x.pyc").write_bytes(b"x")
+    render_skill(spec)
+    marker = json.loads((spec / ".skill-layer.json").read_text())
+    assert marker["core"] == "dates-core"
+    assert marker["files"] == ["references/calendars.md"]
+    assert marker["fingerprint"] == core_fingerprint(core)
+    assert str(tmp_path) not in json.dumps(marker)
+    assert set(parse_frontmatter((spec / "SKILL.md").read_text())[0]["metadata"]) <= {
+        "specialises",
+        "core-commit",
+    }
+
+
+def test_a_layer_rendered_before_the_marker_renders_again_cleanly(layout):
+    core, spec = layout
+    (core / "references" / "old.md").write_text("old\n")
+    render_skill(spec)
+    _as_rendered_before_the_marker(
+        spec, ["references/calendars.md", "references/old.md"]
+    )
+    (core / "references" / "old.md").unlink()
+    (core / "references" / "calendars.md").write_text("# Calendars, revised\n")
+    c = check(spec)
+    assert c["status"] == "stale" and "render again" in c["reasons"][0]
+    assert render_skill(spec)["status"] == "rendered"
+    assert not (spec / "references" / "old.md").exists()
+    assert (spec / "references" / "calendars.md").read_text().endswith("revised\n")
+    assert "core-files" not in (spec / "SKILL.md").read_text()
+    assert check(spec)["status"] == "current"
+
+
+def test_a_file_list_never_reaches_outside_the_copied_folders(layout):
+    _, spec = layout
+    render_skill(spec)
+    outside = spec.parent / "keep.md"
+    outside.write_text("mine\n")
+    marker = json.loads((spec / ".skill-layer.json").read_text())
+    marker["files"] += ["../keep.md", "references/../overlay.yaml", str(outside)]
+    (spec / ".skill-layer.json").write_text(json.dumps(marker))
+    render_skill(spec)
+    assert outside.exists() and (spec / "overlay.yaml").exists()
+
+
+def test_install_and_uninstall_leave_a_layer_folder_alone(layout, tmp_path):
+    from skill.install import _create_link, _is_install_of
+
+    _, spec = layout
+    render_skill(spec)
+    source = tmp_path / "store" / "acme-dates"
+    shutil.copytree(spec, source)  # the store holds the same skill, byte for byte
+    assert not _is_install_of(spec, source, key="acme/acme-dates", name="acme-dates")
+    (source / "SKILL.md").write_text("a newer version\n")
+    with pytest.raises(FileExistsError):
+        _create_link(source, spec, copy=True, key="acme/acme-dates")
+    assert (spec / "overlay.yaml").exists()
+    # a copy of a layer that install made itself is still its own
+    copy = _create_link(source, tmp_path / "host" / "acme-dates", copy=True, key="a/b")
+    assert _is_install_of(copy, source, key="a/b")
+
+
+def test_a_file_list_written_on_windows_names_the_same_files(layout):
+    _, spec = layout
+    render_skill(spec)
+    _as_rendered_before_the_marker(spec, ["references\\calendars.md"])
+    render_skill(spec)
+    assert (spec / "references" / "calendars.md").exists()
+
+
+def test_a_lost_marker_is_repaired_with_force(layout):
+    core, spec = layout
+    render_skill(spec)
+    (spec / ".skill-layer.json").unlink()
+    (core / "references" / "calendars.md").write_text("# Calendars, revised\n")
+    assert "with force" in check(spec)["reasons"][0]
+    with pytest.raises(FileExistsError, match="force"):
+        render_skill(spec)
+    assert render_skill(spec, force=True)["status"] == "rendered"
+    assert (spec / "references" / "calendars.md").read_text().endswith("revised\n")
+    assert check(spec)["status"] == "current"
+
+
+def test_a_file_list_that_names_a_folder_removes_nothing(layout):
+    _, spec = layout
+    render_skill(spec)
+    (spec / "references" / "mine").mkdir()
+    marker = json.loads((spec / ".skill-layer.json").read_text())
+    marker["files"] += ["references/mine", "references/a\0b"]
+    (spec / ".skill-layer.json").write_text(json.dumps(marker))
+    assert render_skill(spec)["status"] == "rendered"
+    assert (spec / "references" / "mine").is_dir()
+
+
+def test_force_names_what_it_replaces_and_never_writes_through_a_link(layout, tmp_path):
+    core, spec = layout
+    render_skill(spec)
+    (core / "references" / "notes.md").write_text("the core's\n")
+    outside = tmp_path / "outside.md"
+    outside.write_text("mine\n")
+    (spec / "references" / "notes.md").symlink_to(outside)
+    with pytest.raises(FileExistsError):
+        render_skill(spec)
+    assert render_skill(spec, force=True)["replaced"] == ["references/notes.md"]
+    assert outside.read_text() == "mine\n"
+    assert (spec / "references" / "notes.md").read_text() == "the core's\n"
+
+
+def test_a_folder_in_the_way_is_never_replaced(layout):
+    core, spec = layout
+    render_skill(spec)
+    (core / "references" / "notes.md").write_text("the core's\n")
+    (spec / "references" / "notes.md").mkdir()
+    with pytest.raises(FileExistsError, match="folder"):
+        render_skill(spec, force=True)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a backslash separates folders there")
+def test_a_backslash_in_a_file_name_is_no_folder(layout):
+    core, spec = layout
+    (core / "references" / "a\\b.md").write_text("the core's\n")
+    render_skill(spec)
+    own = spec / "references" / "a" / "b.md"
+    own.parent.mkdir()
+    own.write_text("mine\n")
+    render_skill(spec)
+    assert own.read_text() == "mine\n"
+
+
+def test_force_never_replaces_a_file_through_a_linked_folder(layout, tmp_path):
+    core, spec = layout
+    render_skill(spec)
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "notes.md").write_text("mine\n")
+    (spec / "references" / "sub").symlink_to(shared, target_is_directory=True)
+    (core / "references" / "sub").mkdir()
+    (core / "references" / "sub" / "notes.md").write_text("the core's\n")
+    with pytest.raises(FileExistsError, match="linked folder"):
+        render_skill(spec, force=True)
+    assert (shared / "notes.md").read_text() == "mine\n"
+
+
+def test_a_file_where_a_folder_has_to_go_stops_the_render_before_any_change(layout):
+    core, spec = layout
+    (core / "references" / "old.md").write_text("old\n")
+    render_skill(spec)
+    (core / "references" / "old.md").unlink()
+    (spec / "references" / "sub").write_text("mine\n")
+    (core / "references" / "sub").mkdir()
+    (core / "references" / "sub" / "a.md").write_text("a\n")
+    with pytest.raises(FileExistsError, match="folder"):
+        render_skill(spec, force=True)
+    assert (spec / "references" / "old.md").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a backslash separates folders there")
+def test_an_old_list_keeps_a_name_that_holds_a_backslash(layout):
+    core, spec = layout
+    (core / "references" / "a\\b.md").write_text("the core's\n")
+    render_skill(spec)
+    _as_rendered_before_the_marker(
+        spec, ["references/calendars.md", "references/a\\b.md"]
+    )
+    own = spec / "references" / "a" / "b.md"
+    own.parent.mkdir()
+    own.write_text("mine\n")
+    (core / "references" / "a\\b.md").write_text("changed\n")
+    assert render_skill(spec)["status"] == "rendered"
+    assert own.read_text() == "mine\n"

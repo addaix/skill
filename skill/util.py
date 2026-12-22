@@ -9,6 +9,10 @@ from pathlib import Path
 #: The marker file ``skill.install`` writes into each copy it makes (never shipped).
 INSTALL_MARKER = ".skill-install.json"
 
+#: The marker file ``skill.layer`` writes beside the SKILL.md it renders. Not the install
+#: marker: the folder holds the layer's own source, so it is never an installed copy.
+LAYER_MARKER = ".skill-layer.json"
+
 
 @dataclass(frozen=True)
 class ParsedKey:
