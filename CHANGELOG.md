@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.42] - 2026-12-22
+
+- skill-build: trigger asks, recording a run, and the Vercel link ([#63](https://github.com/addaix/skill/issues/63)) ([#66](https://github.com/addaix/skill/pull/66))
+
 ## [0.1.41] - 2026-12-22
 
 - overlay: fences are read by columns, stray openers in linear time, and a lone CR ends a line ([#64](https://github.com/addaix/skill/pull/64))
