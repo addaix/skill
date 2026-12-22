@@ -12,6 +12,7 @@ skill.overlay
       RULE_ID
       FRONTMATTER_KEYS
       TOOL_LIST_FIELDS
+      HTML_COMMENT
    
    .. rubric:: Functions
 
@@ -22,10 +23,12 @@ skill.overlay
       apply_frontmatter
       bold_id_item
       convention_problems
+      drop_empty_bullets
       errors
       extension_points
       fenced_lines
       file_status
+      finding
       heading_level
       lint
       locate

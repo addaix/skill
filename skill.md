@@ -1,4 +1,4 @@
-> built 2026-12-22 05:50 UTC from 96977fb (master) · skill 0.1.42. Details: build_info.json
+> built 2026-12-22 05:56 UTC from 0837ce3 (master) · skill 0.1.43. Details: build_info.json
 
 # index.html.md
 
@@ -85,7 +85,7 @@ The render also writes `.skill-layer.json` beside the `SKILL.md`: the core’s n
 
 The core addresses its variation points by key: an `## Extension points` table (key, default, meaning) and rule IDs (a rule line starting `**DC-2**`). The model reads one rendered document with no contradictions, rather than a core and an override side by side. The lint refuses an unknown key or a target that vanished from the core, and warns on a quote anchor (fragile) and on a `class: mechanic` item not sent upstream (`forwarded`). `skill validate` checks, in a skill whose `## Extension points` section holds a table (a layer core), that rule IDs are unique outside code fences and that the table has the key | default | meaning shape; other skills are not checked. The SKILL.md host does not apply a `frontmatter:` block, and its lint says so. See `skill.layer`.
 
-The engine itself is host-agnostic, in `skill.overlay`, so another renderer with the same base-plus-overlay design (a role agent rendered from a base and a project’s overlay, say) can build on `apply`, `lint`, `apply_frontmatter` and `stamp`. It is not yet a drop-in replacement for an existing renderer’s own copy: lint codes, override whitespace and a versioned marker still differ (#60). Its own parts go in as keyword arguments: `additions_heading`, `item_format`, `limits` (`max_active_items`, `widening_fields`: a `frontmatter:` change that widens one of them is held until it carries `approved_by`) and the `marker` of its GENERATED line.
+The engine itself is host-agnostic, in `skill.overlay`, so another renderer with the same base-plus-overlay design (a role agent rendered from a base and a project’s overlay, say) can build on `apply`, `lint`, `apply_frontmatter` and `stamp`. A renderer with its own copy of this design can swap it for these functions and keep its output. Its own parts go in as keyword arguments: `additions_heading`, `item_format`, `limits` (`max_active_items`, `widening_fields`: a `frontmatter:` change that widens one of them is held until it carries `approved_by`), `finding` (what the lint makes of each problem: another shape, code or level, or `None` to leave it out), `verbatim` and `tidy` (an override exactly as written; what to do with the body after a removal, such as `drop_empty_bullets`), and the `marker` and `comment` of its GENERATED line. A version after the name in the marker may change: `mytool 0.2` recognises what `mytool 0.1` wrote.
 
 ### CLI
 
@@ -1460,7 +1460,12 @@ design, say) imports these functions and passes its own parts as keyword argumen
 - `limits`: `max_active_items` (a budget the lint warns past) and `widening_fields`
   (frontmatter fields a change may only widen with `approved_by`), with `widens` to say
   what widening means for a field;
-- `marker`: the name in the GENERATED line, so each host recognises its own files.
+- `finding`: what the lint makes of each problem (the host’s own shape, codes and levels),
+  or `None` for one the host does not mind;
+- `verbatim` and `tidy`: whether an override goes in exactly as written, and what to do
+  with the body after a removal ([`drop_empty_bullets()`](_autosummary/skill.overlay.html.md#skill.overlay.drop_empty_bullets));
+- `marker` and `comment`: the name in the GENERATED line, so each host recognises its own
+  files (a version after the name may change), and the comment that line is written in.
 
 An overlay is a mapping:
 
@@ -1504,6 +1509,7 @@ frontmatter:                    # per field: value, reason, origin, approved_by
 | [`RULE_ID`](_autosummary/skill.overlay.html.md#skill.overlay.RULE_ID)             | What a rule ID looks like where a line starts with one in bold (`**TR-3**`). |
 | [`FRONTMATTER_KEYS`](_autosummary/skill.overlay.html.md#skill.overlay.FRONTMATTER_KEYS)    | The fields of one `frontmatter:` change.                                     |
 | [`TOOL_LIST_FIELDS`](_autosummary/skill.overlay.html.md#skill.overlay.TOOL_LIST_FIELDS)    | they widen when they gain one.                                               |
+| [`HTML_COMMENT`](_autosummary/skill.overlay.html.md#skill.overlay.HTML_COMMENT)        | in markdown, and in a YAML or TOML file.                                     |
 
 ### Functions
 
@@ -1513,21 +1519,23 @@ frontmatter:                    # per field: value, reason, origin, approved_by
 | [`apply_frontmatter`](_autosummary/skill.overlay.html.md#skill.overlay.apply_frontmatter)(base_meta, overlay, \*[, ...]) | *base_meta* with the overlay's `frontmatter` changes applied, except a change that widens one of `limits["widening_fields"]` without `approved_by` (the lint says so).                                                                                          |
 | [`bold_id_item`](_autosummary/skill.overlay.html.md#skill.overlay.bold_id_item)(item)                               | An added item as a list line opening with its bold id (unless its text already does).                                                                                                                                                                           |
 | [`convention_problems`](_autosummary/skill.overlay.html.md#skill.overlay.convention_problems)(body, \*[, heading])         | What breaks the conventions a layer addresses a core by, in a skill that is one: a skill whose `## Extension points` section holds a table.                                                                                                                     |
+| [`drop_empty_bullets`](_autosummary/skill.overlay.html.md#skill.overlay.drop_empty_bullets)(body)                         | *body* without the lines that hold only a bullet or a full stop, as removing the words of a whole list item leaves them (a line inside a code fence is kept).                                                                                                   |
 | [`errors`](_autosummary/skill.overlay.html.md#skill.overlay.errors)(findings)                                 | The findings that stop a render.                                                                                                                                                                                                                                |
 | [`extension_points`](_autosummary/skill.overlay.html.md#skill.overlay.extension_points)(body, \*[, heading])            | The base's declared extension points: `{key: {"default", "meaning", "row"}}`.                                                                                                                                                                                   |
 | [`fenced_lines`](_autosummary/skill.overlay.html.md#skill.overlay.fenced_lines)(lines)                              | The indices of *lines* inside a fenced code block, its fence lines included.                                                                                                                                                                                    |
 | [`file_status`](_autosummary/skill.overlay.html.md#skill.overlay.file_status)(path, \*, marker)                    | `missing`, `generated` (digest matches), `hand-edited` or `foreign` (no stamp).                                                                                                                                                                                 |
+| [`finding`](_autosummary/skill.overlay.html.md#skill.overlay.finding)(level, code, item, message)              | One problem, as [`lint()`](_autosummary/skill.overlay.html.md#skill.overlay.lint) reports it unless its host says otherwise.                                                                                                                                              |
 | [`heading_level`](_autosummary/skill.overlay.html.md#skill.overlay.heading_level)(line)                              | The level of a markdown heading line, 0 for any other line.                                                                                                                                                                                                     |
 | [`lint`](_autosummary/skill.overlay.html.md#skill.overlay.lint)(overlay, base_body, \*[, base_meta, ...])   | Problems of an overlay against its base: each `{level, code, item, message}`.                                                                                                                                                                                   |
 | [`locate`](_autosummary/skill.overlay.html.md#skill.overlay.locate)(body, item)                               | Span an override or remove item acts on: by `rule` ID, or by `anchor` quote.                                                                                                                                                                                    |
-| [`mark_pattern`](_autosummary/skill.overlay.html.md#skill.overlay.mark_pattern)(marker)                             | The GENERATED line a host with *marker* writes (an HTML comment).                                                                                                                                                                                               |
+| [`mark_pattern`](_autosummary/skill.overlay.html.md#skill.overlay.mark_pattern)(marker)                             | The GENERATED line a host with *marker* writes, as an HTML comment or a `#` one, whatever version stands after its name: a file stamped by `mytool 0.1` is still its own after an upgrade.                                                                      |
 | [`rule_ids`](_autosummary/skill.overlay.html.md#skill.overlay.rule_ids)(body)                                   | Every rule ID a line of *body* opens with, in order (repeats kept), outside fenced code blocks (an example of a rule is not the rule).                                                                                                                          |
 | [`rule_line`](_autosummary/skill.overlay.html.md#skill.overlay.rule_line)(rule_id, \*[, literal])                | A line that opens with the bold rule ID (a list item, a numbered item or a paragraph).                                                                                                                                                                          |
 | [`rule_span`](_autosummary/skill.overlay.html.md#skill.overlay.rule_span)(body, rule_id)                         | Span of the rule whose line starts `**<rule_id>**`, through its continuation lines.                                                                                                                                                                             |
 | [`section_span`](_autosummary/skill.overlay.html.md#skill.overlay.section_span)(body, heading)                      | Character span of the section under `heading` (to the next heading of its level).                                                                                                                                                                               |
 | [`set_values`](_autosummary/skill.overlay.html.md#skill.overlay.set_values)(body, values, \*[, set_by, heading])  | *body* with the extension points' values set in their table rows: each row's own line in the section, outside fenced code blocks (never an example of it), with only its second cell replaced and every other byte of the row kept, between single outer pipes. |
 | `sha256_text`(text)                                                                               |                                                                                                                                                                                                                                                                 |
-| [`stamp`](_autosummary/skill.overlay.html.md#skill.overlay.stamp)(content, \*, marker, source)               | *content* with the GENERATED line after its frontmatter: the digest of *content*, and *source* (what to change instead of this file).                                                                                                                           |
+| [`stamp`](_autosummary/skill.overlay.html.md#skill.overlay.stamp)(content, \*, marker, source[, comment])    | *content* with the GENERATED line after its frontmatter: the digest of *content*, and *source* (what to change instead of this file), in *comment* (`HASH_COMMENT` for a YAML or TOML file; the stamp is read back in these two forms only).                    |
 | [`unstamp`](_autosummary/skill.overlay.html.md#skill.overlay.unstamp)(text, \*, marker)                        | `(stored digest, text without the GENERATED line)`; `(None, text)` unstamped.                                                                                                                                                                                   |
 | [`widens`](_autosummary/skill.overlay.html.md#skill.overlay.widens)(field, base_value, new_value)             | Whether changing *field* from *base_value* to *new_value* lets the result do more: a list of tools (comma-separated or a list) widens when it gains one; any other field whenever it changes.                                                                   |
 
@@ -1538,6 +1546,13 @@ The columns of an `## Extension points` table, in order.
 ### skill.overlay.FRONTMATTER_KEYS *= ('value', 'reason', 'origin')*
 
 The fields of one `frontmatter:` change.
+
+### skill.overlay.HTML_COMMENT *= ('<!--', ' -->')*
+
+in markdown, and in a YAML or TOML file.
+
+* **Type:**
+  How the GENERATED line opens and closes
 
 ### skill.overlay.RULE_ID *= '[A-Z][A-Z0-9]\*(?:-[A-Z0-9]+)\*-\\\\d+'*
 
@@ -1557,11 +1572,22 @@ The overlay’s items with status `active` (the default).
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
 
-### skill.overlay.apply(base_body, overlay, \*, additions_heading=None, item_format=<function bold_id_item>, set_by=None, extension_heading='Extension points')
+### skill.overlay.apply(base_body, overlay, \*, additions_heading=None, item_format=<function bold_id_item>, set_by=None, extension_heading='Extension points', verbatim=False, tidy=None)
 
 The base body with the overlay’s values set and its active items applied; added items
 go, one line each (*item_format*), under `## additions_heading` at the end (default:
 the overlay’s `additions_heading`, else `Added by <its name>`).
+
+An override’s text takes the place of its target with the target’s line end and list
+marker; `verbatim` puts it in exactly as written. `tidy` is given the body after
+each removal ([`drop_empty_bullets()`](_autosummary/skill.overlay.html.md#skill.overlay.drop_empty_bullets); by default nothing more is done).
+
+```pycon
+>>> base = "- One.\n- Two.\n"
+>>> two = {"id": "A-1", "kind": "remove", "anchor": {"quote": "Two."}}
+>>> apply(base, {"items": [two]}), apply(base, {"items": [two]}, tidy=drop_empty_bullets)
+('- One.\n- \n', '- One.\n')
+```
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -1611,6 +1637,19 @@ one line only, and the table must have the `key | default | meaning` shape. A
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
+
+### skill.overlay.drop_empty_bullets(body)
+
+*body* without the lines that hold only a bullet or a full stop, as removing the
+words of a whole list item leaves them (a line inside a code fence is kept).
+
+```pycon
+>>> drop_empty_bullets("- a\n- \n- .\n- b\n")
+'- a\n- b\n'
+```
+
+* **Return type:**
+  [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
 ### skill.overlay.errors(findings)
 
@@ -1682,6 +1721,13 @@ or more past the opener is a line of the code, not its end.
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
+### skill.overlay.finding(level, code, item, message)
+
+One problem, as [`lint()`](_autosummary/skill.overlay.html.md#skill.overlay.lint) reports it unless its host says otherwise.
+
+* **Return type:**
+  [`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)
+
 ### skill.overlay.heading_level(line)
 
 The level of a markdown heading line, 0 for any other line.
@@ -1689,7 +1735,7 @@ The level of a markdown heading line, 0 for any other line.
 * **Return type:**
   [`int`](https://docs.python.org/3/builtins/functions.html#int)
 
-### skill.overlay.lint(overlay, base_body, \*, base_meta=None, limits=None, widens=<function widens>, extension_heading='Extension points')
+### skill.overlay.lint(overlay, base_body, \*, base_meta=None, limits=None, widens=<function widens>, extension_heading='Extension points', finding=<function finding>)
 
 Problems of an overlay against its base: each `{level, code, item, message}`.
 
@@ -1697,6 +1743,17 @@ Problems of an overlay against its base: each `{level, code, item, message}`.
 does not (an anchor by quote instead of by rule ID, a mechanic not sent upstream, more
 active items than `limits["max_active_items"]`, a widening frontmatter change with
 no `approved_by`).
+
+`finding(level, code, item, message)` makes each problem: a host gives its own to
+change a level or a code, to return its own type, or to leave a problem out (`None`).
+
+```pycon
+>>> strict = lambda level, code, item, message: (
+...     None if code == "quote-anchor" else f"{code}: {item}")
+>>> item = {"id": "A-1", "kind": "remove", "anchor": {"quote": "x"}, "reason": "r"}
+>>> lint({"items": [item]}, "- x\n", finding=strict)
+['no-origin: A-1']
+```
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict)]
@@ -1710,7 +1767,15 @@ Span an override or remove item acts on: by `rule` ID, or by `anchor` quote.
 
 ### skill.overlay.mark_pattern(marker)
 
-The GENERATED line a host with *marker* writes (an HTML comment).
+The GENERATED line a host with *marker* writes, as an HTML comment or a `#` one,
+whatever version stands after its name: a file stamped by `mytool 0.1` is still its own
+after an upgrade. So a host’s name must not itself end in a number standing alone. The
+digest is group 1 or group 2.
+
+```pycon
+>>> bool(mark_pattern("mytool 0.2").search(stamp("a: 1\n", marker="mytool 0.1", source="x")))
+True
+```
 
 * **Return type:**
   [`Pattern`](https://docs.python.org/3/library/re.html#re.Pattern)
@@ -1774,10 +1839,12 @@ second cell replaced and every other byte of the row kept, between single outer 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
 
-### skill.overlay.stamp(content, `*`, marker, source)
+### skill.overlay.stamp(content, `*`, marker, source, comment=('<!--', ' -->'))
 
 *content* with the GENERATED line after its frontmatter: the digest of *content*,
-and *source* (what to change instead of this file).
+and *source* (what to change instead of this file), in *comment*
+(`HASH_COMMENT` for a YAML or TOML file; the stamp is read back in these two
+forms only).
 
 * **Return type:**
   [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)
@@ -2749,18 +2816,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 05:50 UTC** from commit 96977fb on branch master, for **skill 0.1.42** (from pyproject.toml).
+This documentation was built on **2026-12-22 05:56 UTC** from commit 0837ce3 on branch master, for **skill 0.1.43** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.42) is behind the latest release on PyPI (0.1.43): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.43) is behind the latest release on PyPI (0.1.44): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 96977fb219a1cbda124051e8547433dc12994d77 |
+| Commit              | 0837ce3a2d26d0394ac94f4626ecb1ce6e14cf0f |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2771,9 +2838,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 50984361863                                                                   |
+| Run          | 50985295484                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 96977fb219a1cbda124051e8547433dc12994d77 (in the history of the built commit) |
+| Event commit | 0837ce3a2d26d0394ac94f4626ecb1ce6e14cf0f (in the history of the built commit) |
 
 ## Tools
 
@@ -2798,13 +2865,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.43, newer than the documented version (0.1.42).
+Latest release: 0.1.44, newer than the documented version (0.1.43).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 96977fb219a1cbda124051e8547433dc12994d77
+git checkout 0837ce3a2d26d0394ac94f4626ecb1ce6e14cf0f
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
