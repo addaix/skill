@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.47] - 2026-12-23
+
+- create and scaffold only make new skills ([#73](https://github.com/addaix/skill/pull/73))
+
 ## [0.1.46] - 2026-12-22
 
 - An override keeps its rule's list marker and line end, and a rule is found whatever the line ends ([#71](https://github.com/addaix/skill/issues/71), [#65](https://github.com/addaix/skill/issues/65)) ([#72](https://github.com/addaix/skill/pull/72))
