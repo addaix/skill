@@ -193,8 +193,11 @@ def create(
     body: str = "",
     owner: str = "_local",
 ) -> str:
-    """Create a new skill locally."""
-    skill = _create(name, description=description, body=body, owner=owner)
+    """Create a new skill locally. One that exists already is left as it is."""
+    try:
+        skill = _create(name, description=description, body=body, owner=owner)
+    except FileExistsError as e:
+        raise SystemExit(str(e)) from None
     return format_skill(skill)
 
 

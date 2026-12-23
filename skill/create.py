@@ -159,7 +159,7 @@ def create(
     owner: str = "_local",
     store: LocalSkillStore | None = None,
 ) -> Skill:
-    """Create a new skill and store it locally.
+    """Create a new skill and store it locally; ``FileExistsError`` if the store has it.
 
     >>> import tempfile
     >>> from pathlib import Path
@@ -169,14 +169,23 @@ def create(
     'my-skill'
     >>> '_local/my-skill' in store
     True
+    >>> create('my-skill', store=store)
+    Traceback (most recent call last):
+    ...
+    FileExistsError: _local/my-skill exists already; `skill show _local/my-skill` prints its folder: edit its SKILL.md there, or move the folder away
     """
     if store is None:
         store = LocalSkillStore()
+    key = str(ParsedKey(owner=owner, name=name))
+    if key in store:
+        raise FileExistsError(
+            f"{key} exists already; `skill show {key}` prints its folder: "
+            "edit its SKILL.md there, or move the folder away"
+        )
     if not body:
         body = _TEMPLATE_BODY.format(name=name, description=description)
     meta = SkillMeta(name=name, description=description)
     skill = Skill(meta=meta, body=body)
-    key = str(ParsedKey(owner=owner, name=name))
     store[key] = skill
     return skill
 
@@ -189,6 +198,8 @@ def scaffold(
 ) -> Path:
     """Generate a new skill folder with boilerplate SKILL.md.
 
+    A folder that has a SKILL.md already is left as it is: ``FileExistsError``.
+
     >>> import tempfile
     >>> p = scaffold('demo-skill', path=Path(tempfile.mkdtemp()) / 'demo-skill')
     >>> (p / 'SKILL.md').exists()
@@ -196,6 +207,10 @@ def scaffold(
     """
     if path is None:
         path = Path.cwd() / name
+    if (path / "SKILL.md").exists() or (path / "SKILL.md").is_symlink():
+        raise FileExistsError(
+            f"{path} has a SKILL.md already: edit it, or move it away"
+        )
     desc = description or f"A skill for {name}"
     body = _TEMPLATE_BODY.format(name=name, description=desc)
     skill = Skill(meta=SkillMeta(name=name, description=desc), body=body)
