@@ -347,7 +347,7 @@
 </span><span id="line-159">    <span class="n">owner</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"_local"</span><span class="p">,</span>
 </span><span id="line-160">    <span class="n">store</span><span class="p">:</span> <span class="n">LocalSkillStore</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 </span><span id="line-161"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Skill</span><span class="p">:</span>
-</span><span id="line-162"><span class="w">    </span><span class="sd">"""Create a new skill and store it locally.</span>
+</span><span id="line-162"><span class="w">    </span><span class="sd">"""Create a new skill and store it locally; ``FileExistsError`` if the store has it.</span>
 </span><span id="line-163">
 </span><span id="line-164"><span class="sd">    &gt;&gt;&gt; import tempfile</span>
 </span><span id="line-165"><span class="sd">    &gt;&gt;&gt; from pathlib import Path</span>
@@ -357,152 +357,167 @@
 </span><span id="line-169"><span class="sd">    'my-skill'</span>
 </span><span id="line-170"><span class="sd">    &gt;&gt;&gt; '_local/my-skill' in store</span>
 </span><span id="line-171"><span class="sd">    True</span>
-</span><span id="line-172"><span class="sd">    """</span>
-</span><span id="line-173">    <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-174">        <span class="n">store</span> <span class="o">=</span> <span class="n">LocalSkillStore</span><span class="p">()</span>
-</span><span id="line-175">    <span class="k">if</span> <span class="ow">not</span> <span class="n">body</span><span class="p">:</span>
-</span><span id="line-176">        <span class="n">body</span> <span class="o">=</span> <span class="n">_TEMPLATE_BODY</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">description</span><span class="p">)</span>
-</span><span id="line-177">    <span class="n">meta</span> <span class="o">=</span> <span class="n">SkillMeta</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">description</span><span class="p">)</span>
-</span><span id="line-178">    <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="p">(</span><span class="n">meta</span><span class="o">=</span><span class="n">meta</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="n">body</span><span class="p">)</span>
+</span><span id="line-172"><span class="sd">    &gt;&gt;&gt; create('my-skill', store=store)</span>
+</span><span id="line-173"><span class="sd">    Traceback (most recent call last):</span>
+</span><span id="line-174"><span class="sd">    ...</span>
+</span><span id="line-175"><span class="sd">    FileExistsError: _local/my-skill exists already; `skill show _local/my-skill` prints its folder: edit its SKILL.md there, or move the folder away</span>
+</span><span id="line-176"><span class="sd">    """</span>
+</span><span id="line-177">    <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-178">        <span class="n">store</span> <span class="o">=</span> <span class="n">LocalSkillStore</span><span class="p">()</span>
 </span><span id="line-179">    <span class="n">key</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">ParsedKey</span><span class="p">(</span><span class="n">owner</span><span class="o">=</span><span class="n">owner</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">))</span>
-</span><span id="line-180">    <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">skill</span>
-</span><span id="line-181">    <span class="k">return</span> <span class="n">skill</span></div>
+</span><span id="line-180">    <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">store</span><span class="p">:</span>
+</span><span id="line-181">        <span class="k">raise</span> <span class="ne">FileExistsError</span><span class="p">(</span>
+</span><span id="line-182">            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2"> exists already; `skill show </span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">` prints its folder: "</span>
+</span><span id="line-183">            <span class="s2">"edit its SKILL.md there, or move the folder away"</span>
+</span><span id="line-184">        <span class="p">)</span>
+</span><span id="line-185">    <span class="k">if</span> <span class="ow">not</span> <span class="n">body</span><span class="p">:</span>
+</span><span id="line-186">        <span class="n">body</span> <span class="o">=</span> <span class="n">_TEMPLATE_BODY</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">description</span><span class="p">)</span>
+</span><span id="line-187">    <span class="n">meta</span> <span class="o">=</span> <span class="n">SkillMeta</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">description</span><span class="p">)</span>
+</span><span id="line-188">    <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="p">(</span><span class="n">meta</span><span class="o">=</span><span class="n">meta</span><span class="p">,</span> <span class="n">body</span><span class="o">=</span><span class="n">body</span><span class="p">)</span>
+</span><span id="line-189">    <span class="n">store</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">skill</span>
+</span><span id="line-190">    <span class="k">return</span> <span class="n">skill</span></div>
 
-</span><span id="line-182">
-</span><span id="line-183">
-</span><span id="line-184"><span class="k">def</span><span class="w"> </span><span class="nf">scaffold</span><span class="p">(</span>
-</span><span id="line-185">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-</span><span id="line-186">    <span class="o">*</span><span class="p">,</span>
-</span><span id="line-187">    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-188">    <span class="n">path</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-189"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-</span><span id="line-190"><span class="w">    </span><span class="sd">"""Generate a new skill folder with boilerplate SKILL.md.</span>
 </span><span id="line-191">
-</span><span id="line-192"><span class="sd">    &gt;&gt;&gt; import tempfile</span>
-</span><span id="line-193"><span class="sd">    &gt;&gt;&gt; p = scaffold('demo-skill', path=Path(tempfile.mkdtemp()) / 'demo-skill')</span>
-</span><span id="line-194"><span class="sd">    &gt;&gt;&gt; (p / 'SKILL.md').exists()</span>
-</span><span id="line-195"><span class="sd">    True</span>
-</span><span id="line-196"><span class="sd">    """</span>
-</span><span id="line-197">    <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-198">        <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span> <span class="o">/</span> <span class="n">name</span>
-</span><span id="line-199">    <span class="n">desc</span> <span class="o">=</span> <span class="n">description</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"A skill for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
-</span><span id="line-200">    <span class="n">body</span> <span class="o">=</span> <span class="n">_TEMPLATE_BODY</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">desc</span><span class="p">)</span>
-</span><span id="line-201">    <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="p">(</span><span class="n">meta</span><span class="o">=</span><span class="n">SkillMeta</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">desc</span><span class="p">),</span> <span class="n">body</span><span class="o">=</span><span class="n">body</span><span class="p">)</span>
-</span><span id="line-202">    <span class="n">skill</span><span class="o">.</span><span class="n">write_to</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-</span><span id="line-203">    <span class="c1"># Create optional resource subdirectories</span>
-</span><span id="line-204">    <span class="p">(</span><span class="n">path</span> <span class="o">/</span> <span class="s2">"scripts"</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="line-205">    <span class="p">(</span><span class="n">path</span> <span class="o">/</span> <span class="s2">"references"</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="line-206">    <span class="k">return</span> <span class="n">path</span>
-</span><span id="line-207">
-</span><span id="line-208">
-</span><span id="line-209"><span class="k">def</span><span class="w"> </span><span class="nf">validate</span><span class="p">(</span><span class="n">path_or_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"spec"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-210"><span class="w">    </span><span class="sd">"""Validate a skill, returning a list of issue strings (empty = valid).</span>
-</span><span id="line-211">
-</span><span id="line-212"><span class="sd">    Runs all registered validators. Accepts a filesystem path to a skill</span>
-</span><span id="line-213"><span class="sd">    directory, or a canonical key to look up in the local store.</span>
-</span><span id="line-214">
-</span><span id="line-215"><span class="sd">    ``profile`` adds the checks of one host (``'spec'``, the open spec, is the</span>
-</span><span id="line-216"><span class="sd">    default; ``'portable'``: spec keys only and a 200-character description;</span>
-</span><span id="line-217"><span class="sd">    ``'claude-code'``; see :mod:`skill.profiles`). For a skill given as a</span>
-</span><span id="line-218"><span class="sd">    directory, unquoted frontmatter values that YAML would misread are also</span>
-</span><span id="line-219"><span class="sd">    reported, whatever the profile.</span>
-</span><span id="line-220">
-</span><span id="line-221"><span class="sd">    &gt;&gt;&gt; import tempfile</span>
-</span><span id="line-222"><span class="sd">    &gt;&gt;&gt; from skill.base import Skill, SkillMeta</span>
-</span><span id="line-223"><span class="sd">    &gt;&gt;&gt; d = Path(tempfile.mkdtemp()) / 'test'</span>
-</span><span id="line-224"><span class="sd">    &gt;&gt;&gt; Skill(meta=SkillMeta(name='test', description='OK'), body='body').write_to(d)</span>
-</span><span id="line-225"><span class="sd">    &gt;&gt;&gt; validate(str(d))</span>
-</span><span id="line-226"><span class="sd">    []</span>
-</span><span id="line-227"><span class="sd">    &gt;&gt;&gt; d2 = Path(tempfile.mkdtemp()) / 'bad'</span>
-</span><span id="line-228"><span class="sd">    &gt;&gt;&gt; Skill(meta=SkillMeta(name='', description=''), body='').write_to(d2)</span>
-</span><span id="line-229"><span class="sd">    &gt;&gt;&gt; issues = validate(str(d2))</span>
-</span><span id="line-230"><span class="sd">    &gt;&gt;&gt; any('name' in i for i in issues)</span>
-</span><span id="line-231"><span class="sd">    True</span>
-</span><span id="line-232"><span class="sd">    """</span>
-</span><span id="line-233">    <span class="c1"># Resolve path or key to a Skill</span>
-</span><span id="line-234">    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path_or_key</span><span class="p">)</span>
-</span><span id="line-235">    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
-</span><span id="line-236">        <span class="n">skill_md</span> <span class="o">=</span> <span class="n">path</span> <span class="o">/</span> <span class="s2">"SKILL.md"</span>
-</span><span id="line-237">        <span class="k">if</span> <span class="ow">not</span> <span class="n">skill_md</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-</span><span id="line-238">            <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Missing SKILL.md in </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
-</span><span id="line-239">        <span class="n">raw</span> <span class="o">=</span> <span class="n">skill_md</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span>
-</span><span id="line-240">        <span class="n">parts</span> <span class="o">=</span> <span class="n">split_frontmatter</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
-</span><span id="line-241">        <span class="n">fm</span> <span class="o">=</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">parts</span> <span class="k">else</span> <span class="s2">""</span>
-</span><span id="line-242">        <span class="n">unsafe</span> <span class="o">=</span> <span class="n">check_yaml_safety</span><span class="p">(</span><span class="n">fm</span><span class="p">)</span>
-</span><span id="line-243">        <span class="k">try</span><span class="p">:</span>
-</span><span id="line-244">            <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="o">.</span><span class="n">from_path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-</span><span id="line-245">        <span class="k">except</span> <span class="n">yaml</span><span class="o">.</span><span class="n">YAMLError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># often the very thing check_yaml_safety names</span>
-</span><span id="line-246">            <span class="k">return</span> <span class="n">unsafe</span> <span class="o">+</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Frontmatter is not valid YAML: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">]]</span>
-</span><span id="line-247">        <span class="k">return</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">,</span> <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">)</span> <span class="o">+</span> <span class="n">unsafe</span>
-</span><span id="line-248">    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-249">        <span class="n">store</span> <span class="o">=</span> <span class="n">LocalSkillStore</span><span class="p">()</span>
-</span><span id="line-250">        <span class="k">try</span><span class="p">:</span>
-</span><span id="line-251">            <span class="n">skill</span> <span class="o">=</span> <span class="n">store</span><span class="p">[</span><span class="n">path_or_key</span><span class="p">]</span>
-</span><span id="line-252">        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
-</span><span id="line-253">            <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Not a valid path or skill key: </span><span class="si">{</span><span class="n">path_or_key</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
-</span><span id="line-254">
-</span><span id="line-255">    <span class="k">return</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">,</span> <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">)</span>
-</span><span id="line-256">
-</span><span id="line-257">
-</span><span id="line-258"><span class="k">def</span><span class="w"> </span><span class="nf">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">:</span> <span class="n">Skill</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"spec"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-259"><span class="w">    </span><span class="sd">"""Run all registered validators, then the host ``profile``'s checks, on a Skill."""</span>
-</span><span id="line-260">    <span class="n">issues</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-261">    <span class="k">for</span> <span class="n">validator</span> <span class="ow">in</span> <span class="n">validators</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-</span><span id="line-262">        <span class="n">issues</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">validator</span><span class="p">(</span><span class="n">skill</span><span class="p">))</span>
-</span><span id="line-263">    <span class="n">issues</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
-</span><span id="line-264">        <span class="n">check_profile</span><span class="p">(</span>
-</span><span id="line-265">            <span class="n">keys</span><span class="o">=</span><span class="n">skill</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span>
-</span><span id="line-266">            <span class="n">description</span><span class="o">=</span><span class="n">skill</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">description</span><span class="p">,</span>
-</span><span id="line-267">            <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">,</span>
-</span><span id="line-268">        <span class="p">)</span>
-</span><span id="line-269">    <span class="p">)</span>
-</span><span id="line-270">    <span class="k">return</span> <span class="n">issues</span>
+</span><span id="line-192">
+</span><span id="line-193"><span class="k">def</span><span class="w"> </span><span class="nf">scaffold</span><span class="p">(</span>
+</span><span id="line-194">    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="line-195">    <span class="o">*</span><span class="p">,</span>
+</span><span id="line-196">    <span class="n">description</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-197">    <span class="n">path</span><span class="p">:</span> <span class="n">Path</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-198"><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+</span><span id="line-199"><span class="w">    </span><span class="sd">"""Generate a new skill folder with boilerplate SKILL.md.</span>
+</span><span id="line-200">
+</span><span id="line-201"><span class="sd">    A folder that has a SKILL.md already is left as it is: ``FileExistsError``.</span>
+</span><span id="line-202">
+</span><span id="line-203"><span class="sd">    &gt;&gt;&gt; import tempfile</span>
+</span><span id="line-204"><span class="sd">    &gt;&gt;&gt; p = scaffold('demo-skill', path=Path(tempfile.mkdtemp()) / 'demo-skill')</span>
+</span><span id="line-205"><span class="sd">    &gt;&gt;&gt; (p / 'SKILL.md').exists()</span>
+</span><span id="line-206"><span class="sd">    True</span>
+</span><span id="line-207"><span class="sd">    """</span>
+</span><span id="line-208">    <span class="k">if</span> <span class="n">path</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-209">        <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">cwd</span><span class="p">()</span> <span class="o">/</span> <span class="n">name</span>
+</span><span id="line-210">    <span class="k">if</span> <span class="p">(</span><span class="n">path</span> <span class="o">/</span> <span class="s2">"SKILL.md"</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">or</span> <span class="p">(</span><span class="n">path</span> <span class="o">/</span> <span class="s2">"SKILL.md"</span><span class="p">)</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
+</span><span id="line-211">        <span class="k">raise</span> <span class="ne">FileExistsError</span><span class="p">(</span>
+</span><span id="line-212">            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> has a SKILL.md already: edit it, or move it away"</span>
+</span><span id="line-213">        <span class="p">)</span>
+</span><span id="line-214">    <span class="n">desc</span> <span class="o">=</span> <span class="n">description</span> <span class="ow">or</span> <span class="sa">f</span><span class="s2">"A skill for </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="line-215">    <span class="n">body</span> <span class="o">=</span> <span class="n">_TEMPLATE_BODY</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">desc</span><span class="p">)</span>
+</span><span id="line-216">    <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="p">(</span><span class="n">meta</span><span class="o">=</span><span class="n">SkillMeta</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span> <span class="n">description</span><span class="o">=</span><span class="n">desc</span><span class="p">),</span> <span class="n">body</span><span class="o">=</span><span class="n">body</span><span class="p">)</span>
+</span><span id="line-217">    <span class="n">skill</span><span class="o">.</span><span class="n">write_to</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+</span><span id="line-218">    <span class="c1"># Create optional resource subdirectories</span>
+</span><span id="line-219">    <span class="p">(</span><span class="n">path</span> <span class="o">/</span> <span class="s2">"scripts"</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-220">    <span class="p">(</span><span class="n">path</span> <span class="o">/</span> <span class="s2">"references"</span><span class="p">)</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-221">    <span class="k">return</span> <span class="n">path</span>
+</span><span id="line-222">
+</span><span id="line-223">
+</span><span id="line-224"><span class="k">def</span><span class="w"> </span><span class="nf">validate</span><span class="p">(</span><span class="n">path_or_key</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"spec"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-225"><span class="w">    </span><span class="sd">"""Validate a skill, returning a list of issue strings (empty = valid).</span>
+</span><span id="line-226">
+</span><span id="line-227"><span class="sd">    Runs all registered validators. Accepts a filesystem path to a skill</span>
+</span><span id="line-228"><span class="sd">    directory, or a canonical key to look up in the local store.</span>
+</span><span id="line-229">
+</span><span id="line-230"><span class="sd">    ``profile`` adds the checks of one host (``'spec'``, the open spec, is the</span>
+</span><span id="line-231"><span class="sd">    default; ``'portable'``: spec keys only and a 200-character description;</span>
+</span><span id="line-232"><span class="sd">    ``'claude-code'``; see :mod:`skill.profiles`). For a skill given as a</span>
+</span><span id="line-233"><span class="sd">    directory, unquoted frontmatter values that YAML would misread are also</span>
+</span><span id="line-234"><span class="sd">    reported, whatever the profile.</span>
+</span><span id="line-235">
+</span><span id="line-236"><span class="sd">    &gt;&gt;&gt; import tempfile</span>
+</span><span id="line-237"><span class="sd">    &gt;&gt;&gt; from skill.base import Skill, SkillMeta</span>
+</span><span id="line-238"><span class="sd">    &gt;&gt;&gt; d = Path(tempfile.mkdtemp()) / 'test'</span>
+</span><span id="line-239"><span class="sd">    &gt;&gt;&gt; Skill(meta=SkillMeta(name='test', description='OK'), body='body').write_to(d)</span>
+</span><span id="line-240"><span class="sd">    &gt;&gt;&gt; validate(str(d))</span>
+</span><span id="line-241"><span class="sd">    []</span>
+</span><span id="line-242"><span class="sd">    &gt;&gt;&gt; d2 = Path(tempfile.mkdtemp()) / 'bad'</span>
+</span><span id="line-243"><span class="sd">    &gt;&gt;&gt; Skill(meta=SkillMeta(name='', description=''), body='').write_to(d2)</span>
+</span><span id="line-244"><span class="sd">    &gt;&gt;&gt; issues = validate(str(d2))</span>
+</span><span id="line-245"><span class="sd">    &gt;&gt;&gt; any('name' in i for i in issues)</span>
+</span><span id="line-246"><span class="sd">    True</span>
+</span><span id="line-247"><span class="sd">    """</span>
+</span><span id="line-248">    <span class="c1"># Resolve path or key to a Skill</span>
+</span><span id="line-249">    <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">path_or_key</span><span class="p">)</span>
+</span><span id="line-250">    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+</span><span id="line-251">        <span class="n">skill_md</span> <span class="o">=</span> <span class="n">path</span> <span class="o">/</span> <span class="s2">"SKILL.md"</span>
+</span><span id="line-252">        <span class="k">if</span> <span class="ow">not</span> <span class="n">skill_md</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+</span><span id="line-253">            <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Missing SKILL.md in </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+</span><span id="line-254">        <span class="n">raw</span> <span class="o">=</span> <span class="n">skill_md</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span><span class="o">.</span><span class="n">lstrip</span><span class="p">()</span>
+</span><span id="line-255">        <span class="n">parts</span> <span class="o">=</span> <span class="n">split_frontmatter</span><span class="p">(</span><span class="n">raw</span><span class="p">)</span>
+</span><span id="line-256">        <span class="n">fm</span> <span class="o">=</span> <span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">if</span> <span class="n">parts</span> <span class="k">else</span> <span class="s2">""</span>
+</span><span id="line-257">        <span class="n">unsafe</span> <span class="o">=</span> <span class="n">check_yaml_safety</span><span class="p">(</span><span class="n">fm</span><span class="p">)</span>
+</span><span id="line-258">        <span class="k">try</span><span class="p">:</span>
+</span><span id="line-259">            <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="o">.</span><span class="n">from_path</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+</span><span id="line-260">        <span class="k">except</span> <span class="n">yaml</span><span class="o">.</span><span class="n">YAMLError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>  <span class="c1"># often the very thing check_yaml_safety names</span>
+</span><span id="line-261">            <span class="k">return</span> <span class="n">unsafe</span> <span class="o">+</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Frontmatter is not valid YAML: </span><span class="si">{</span><span class="n">e</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">splitlines</span><span class="p">()[</span><span class="mi">0</span><span class="p">]]</span>
+</span><span id="line-262">        <span class="k">return</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">,</span> <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">)</span> <span class="o">+</span> <span class="n">unsafe</span>
+</span><span id="line-263">    <span class="k">else</span><span class="p">:</span>
+</span><span id="line-264">        <span class="n">store</span> <span class="o">=</span> <span class="n">LocalSkillStore</span><span class="p">()</span>
+</span><span id="line-265">        <span class="k">try</span><span class="p">:</span>
+</span><span id="line-266">            <span class="n">skill</span> <span class="o">=</span> <span class="n">store</span><span class="p">[</span><span class="n">path_or_key</span><span class="p">]</span>
+</span><span id="line-267">        <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
+</span><span id="line-268">            <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Not a valid path or skill key: </span><span class="si">{</span><span class="n">path_or_key</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+</span><span id="line-269">
+</span><span id="line-270">    <span class="k">return</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">,</span> <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">)</span>
 </span><span id="line-271">
 </span><span id="line-272">
-</span><span id="line-273"><span class="k">def</span><span class="w"> </span><span class="nf">check_dependencies</span><span class="p">(</span>
-</span><span id="line-274">    <span class="n">skill</span><span class="p">:</span> <span class="n">Skill</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">LocalSkillStore</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="line-275"><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
-</span><span id="line-276"><span class="w">    </span><span class="sd">"""Check if a skill's declared dependencies are installed.</span>
-</span><span id="line-277">
-</span><span id="line-278"><span class="sd">    Looks for ``metadata.dependencies`` (a list of canonical skill keys).</span>
-</span><span id="line-279"><span class="sd">    Returns a list of warning strings for missing dependencies (empty = all satisfied).</span>
-</span><span id="line-280">
-</span><span id="line-281"><span class="sd">    &gt;&gt;&gt; from skill.base import SkillMeta</span>
-</span><span id="line-282"><span class="sd">    &gt;&gt;&gt; s = Skill(meta=SkillMeta(name='x', description='y', metadata={'dependencies': ['alice/foo']}), body='z')</span>
-</span><span id="line-283"><span class="sd">    &gt;&gt;&gt; warnings = check_dependencies(s)</span>
-</span><span id="line-284"><span class="sd">    &gt;&gt;&gt; any('alice/foo' in w for w in warnings)</span>
-</span><span id="line-285"><span class="sd">    True</span>
-</span><span id="line-286"><span class="sd">    """</span>
-</span><span id="line-287">    <span class="n">deps</span> <span class="o">=</span> <span class="n">skill</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)</span>
-</span><span id="line-288">    <span class="k">if</span> <span class="ow">not</span> <span class="n">deps</span><span class="p">:</span>
-</span><span id="line-289">        <span class="k">return</span> <span class="p">[]</span>
-</span><span id="line-290">    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">deps</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
-</span><span id="line-291">        <span class="n">deps</span> <span class="o">=</span> <span class="p">[</span><span class="n">deps</span><span class="p">]</span>
-</span><span id="line-292">    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">deps</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
-</span><span id="line-293">        <span class="k">return</span> <span class="p">[]</span>
-</span><span id="line-294">
-</span><span id="line-295">    <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-296">        <span class="n">store</span> <span class="o">=</span> <span class="n">LocalSkillStore</span><span class="p">()</span>
-</span><span id="line-297">
-</span><span id="line-298">    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">deps</span> <span class="k">if</span> <span class="n">d</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">store</span><span class="p">]</span>
-</span><span id="line-299">    <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
-</span><span id="line-300">        <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Missing dependencies: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
-</span><span id="line-301">    <span class="k">return</span> <span class="p">[]</span>
-</span><span id="line-302">
-</span><span id="line-303">
-</span><span id="line-304"><span class="k">def</span><span class="w"> </span><span class="nf">_is_valid_name</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="line-305"><span class="w">    </span><span class="sd">"""Check if a skill name matches the spec: ``^[a-z0-9]+(-[a-z0-9]+)*$``.</span>
-</span><span id="line-306">
-</span><span id="line-307"><span class="sd">    &gt;&gt;&gt; _is_valid_name('my-skill')</span>
-</span><span id="line-308"><span class="sd">    True</span>
-</span><span id="line-309"><span class="sd">    &gt;&gt;&gt; _is_valid_name('MySkill')</span>
-</span><span id="line-310"><span class="sd">    False</span>
-</span><span id="line-311"><span class="sd">    &gt;&gt;&gt; _is_valid_name('')</span>
-</span><span id="line-312"><span class="sd">    False</span>
-</span><span id="line-313"><span class="sd">    """</span>
-</span><span id="line-314">    <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
-</span><span id="line-315">
-</span><span id="line-316">    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[a-z0-9]+(-[a-z0-9]+)*$"</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
+</span><span id="line-273"><span class="k">def</span><span class="w"> </span><span class="nf">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">:</span> <span class="n">Skill</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">profile</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"spec"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-274"><span class="w">    </span><span class="sd">"""Run all registered validators, then the host ``profile``'s checks, on a Skill."""</span>
+</span><span id="line-275">    <span class="n">issues</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-276">    <span class="k">for</span> <span class="n">validator</span> <span class="ow">in</span> <span class="n">validators</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+</span><span id="line-277">        <span class="n">issues</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">validator</span><span class="p">(</span><span class="n">skill</span><span class="p">))</span>
+</span><span id="line-278">    <span class="n">issues</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span>
+</span><span id="line-279">        <span class="n">check_profile</span><span class="p">(</span>
+</span><span id="line-280">            <span class="n">keys</span><span class="o">=</span><span class="n">skill</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">to_dict</span><span class="p">(),</span>
+</span><span id="line-281">            <span class="n">description</span><span class="o">=</span><span class="n">skill</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">description</span><span class="p">,</span>
+</span><span id="line-282">            <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">,</span>
+</span><span id="line-283">        <span class="p">)</span>
+</span><span id="line-284">    <span class="p">)</span>
+</span><span id="line-285">    <span class="k">return</span> <span class="n">issues</span>
+</span><span id="line-286">
+</span><span id="line-287">
+</span><span id="line-288"><span class="k">def</span><span class="w"> </span><span class="nf">check_dependencies</span><span class="p">(</span>
+</span><span id="line-289">    <span class="n">skill</span><span class="p">:</span> <span class="n">Skill</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">store</span><span class="p">:</span> <span class="n">LocalSkillStore</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="line-290"><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-291"><span class="w">    </span><span class="sd">"""Check if a skill's declared dependencies are installed.</span>
+</span><span id="line-292">
+</span><span id="line-293"><span class="sd">    Looks for ``metadata.dependencies`` (a list of canonical skill keys).</span>
+</span><span id="line-294"><span class="sd">    Returns a list of warning strings for missing dependencies (empty = all satisfied).</span>
+</span><span id="line-295">
+</span><span id="line-296"><span class="sd">    &gt;&gt;&gt; from skill.base import SkillMeta</span>
+</span><span id="line-297"><span class="sd">    &gt;&gt;&gt; s = Skill(meta=SkillMeta(name='x', description='y', metadata={'dependencies': ['alice/foo']}), body='z')</span>
+</span><span id="line-298"><span class="sd">    &gt;&gt;&gt; warnings = check_dependencies(s)</span>
+</span><span id="line-299"><span class="sd">    &gt;&gt;&gt; any('alice/foo' in w for w in warnings)</span>
+</span><span id="line-300"><span class="sd">    True</span>
+</span><span id="line-301"><span class="sd">    """</span>
+</span><span id="line-302">    <span class="n">deps</span> <span class="o">=</span> <span class="n">skill</span><span class="o">.</span><span class="n">meta</span><span class="o">.</span><span class="n">metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"dependencies"</span><span class="p">)</span>
+</span><span id="line-303">    <span class="k">if</span> <span class="ow">not</span> <span class="n">deps</span><span class="p">:</span>
+</span><span id="line-304">        <span class="k">return</span> <span class="p">[]</span>
+</span><span id="line-305">    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">deps</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+</span><span id="line-306">        <span class="n">deps</span> <span class="o">=</span> <span class="p">[</span><span class="n">deps</span><span class="p">]</span>
+</span><span id="line-307">    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">deps</span><span class="p">,</span> <span class="nb">list</span><span class="p">):</span>
+</span><span id="line-308">        <span class="k">return</span> <span class="p">[]</span>
+</span><span id="line-309">
+</span><span id="line-310">    <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-311">        <span class="n">store</span> <span class="o">=</span> <span class="n">LocalSkillStore</span><span class="p">()</span>
+</span><span id="line-312">
+</span><span id="line-313">    <span class="n">missing</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">deps</span> <span class="k">if</span> <span class="n">d</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">store</span><span class="p">]</span>
+</span><span id="line-314">    <span class="k">if</span> <span class="n">missing</span><span class="p">:</span>
+</span><span id="line-315">        <span class="k">return</span> <span class="p">[</span><span class="sa">f</span><span class="s2">"Missing dependencies: </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">missing</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">]</span>
+</span><span id="line-316">    <span class="k">return</span> <span class="p">[]</span>
+</span><span id="line-317">
+</span><span id="line-318">
+</span><span id="line-319"><span class="k">def</span><span class="w"> </span><span class="nf">_is_valid_name</span><span class="p">(</span><span class="n">name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-320"><span class="w">    </span><span class="sd">"""Check if a skill name matches the spec: ``^[a-z0-9]+(-[a-z0-9]+)*$``.</span>
+</span><span id="line-321">
+</span><span id="line-322"><span class="sd">    &gt;&gt;&gt; _is_valid_name('my-skill')</span>
+</span><span id="line-323"><span class="sd">    True</span>
+</span><span id="line-324"><span class="sd">    &gt;&gt;&gt; _is_valid_name('MySkill')</span>
+</span><span id="line-325"><span class="sd">    False</span>
+</span><span id="line-326"><span class="sd">    &gt;&gt;&gt; _is_valid_name('')</span>
+</span><span id="line-327"><span class="sd">    False</span>
+</span><span id="line-328"><span class="sd">    """</span>
+</span><span id="line-329">    <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
+</span><span id="line-330">
+</span><span id="line-331">    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">re</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[a-z0-9]+(-[a-z0-9]+)*$"</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
 </span></code></pre></div>
     </div></div>
           </main>

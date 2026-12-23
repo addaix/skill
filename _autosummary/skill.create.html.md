@@ -2,7 +2,7 @@
 
 ### skill.create(name, `*`, description='', body='', owner='_local', store=None)
 
-Create a new skill and store it locally.
+Create a new skill and store it locally; `FileExistsError` if the store has it.
 
 ```pycon
 >>> import tempfile
@@ -13,6 +13,10 @@ Create a new skill and store it locally.
 'my-skill'
 >>> '_local/my-skill' in store
 True
+>>> create('my-skill', store=store)
+Traceback (most recent call last):
+...
+FileExistsError: _local/my-skill exists already; `skill show _local/my-skill` prints its folder: edit its SKILL.md there, or move the folder away
 ```
 
 * **Return type:**

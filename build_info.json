@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "built_at": "2026-12-22T14:37:40Z",
+  "built_at": "2026-12-23T15:12:42Z",
   "package": {
     "name": "skill",
     "version": "0.1.46",
@@ -9,26 +9,24 @@
   },
   "git": {
     "available": true,
-    "commit": "ddbfe8c896e32f0f5cb89631b8458554ef0787de",
-    "short_commit": "ddbfe8c",
+    "commit": "ff38550137cdf685188b3a299a657482066ec236",
+    "short_commit": "ff38550",
     "branch": "master",
-    "tags": [
-      "0.1.46"
-    ],
+    "tags": [],
     "dirty": false,
     "remote_url": "https://github.com/addaix/skill",
-    "commit_url": "https://github.com/addaix/skill/commit/ddbfe8c896e32f0f5cb89631b8458554ef0787de",
+    "commit_url": "https://github.com/addaix/skill/commit/ff38550137cdf685188b3a299a657482066ec236",
     "error": null
   },
   "ci": {
     "provider": "github",
     "repository": "addaix/skill",
-    "sha": "86552ae2ef5929f9125a0a2d4f5e5fe6645ba1bb",
+    "sha": "ff38550137cdf685188b3a299a657482066ec236",
     "sha_in_history": true,
     "ref": "refs/heads/master",
     "ref_name": "master",
-    "run_id": "51083959033",
-    "run_url": "https://github.com/addaix/skill/actions/runs/51083959033",
+    "run_id": "51365237530",
+    "run_url": "https://github.com/addaix/skill/actions/runs/51365237530",
     "server_url": "https://github.com"
   },
   "tools": {
@@ -62,16 +60,14 @@
   },
   "pypi": {
     "checked": true,
-    "latest": "0.1.45",
-    "relation": "ahead",
+    "latest": "0.1.46",
+    "relation": "same",
     "error": null
   },
-  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout ddbfe8c896e32f0f5cb89631b8458554ef0787de\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
+  "reproduce": "git clone https://github.com/addaix/skill && cd skill\ngit checkout ff38550137cdf685188b3a299a657482066ec236\npip install \"epythet==0.2.26\"\nepythet quickstart . --ignore tests/ scrap/ examples/",
   "warnings": [],
   "alignment": {
-    "aligned": false,
-    "notes": [
-      "The documented version (0.1.46) is ahead of the latest release on PyPI (0.1.45): these docs describe unreleased code."
-    ]
+    "aligned": true,
+    "notes": []
   }
 }

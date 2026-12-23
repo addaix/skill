@@ -76,7 +76,7 @@ True
 | [`cli_format`](skill.cli_format.html.md#module-skill.cli_format)                             | Terminal-friendly formatting for CLI output.                                             |
 | [`completion`](skill.completion.html.md#module-skill.completion)                             | Shell completion setup and diagnostics.                                                  |
 | [`config`](skill.config.html.md#module-skill.config)                                     | Configuration management via platformdirs and TOML.                                      |
-| [`create`](skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally.                                                 |
+| [`create`](skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally; `FileExistsError` if the store has it.          |
 | [`install`](skill.install.html.md#skill.install)(key, \*[, agent_targets, scope, ...])    | Install a skill into one or more agent target directories.                               |
 | [`layer`](skill.layer.html.md#module-skill.layer)                                       | Layer a specialisation over a core skill: core + keyed overlay -> one rendered SKILL.md. |
 | [`overlay`](skill.overlay.html.md#module-skill.overlay)                                   | The overlay engine: a markdown base plus a keyed overlay, applied and linted.            |

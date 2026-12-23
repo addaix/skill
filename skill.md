@@ -1,4 +1,4 @@
-> built 2026-12-22 14:37 UTC from ddbfe8c (master) · skill 0.1.46. Details: build_info.json
+> built 2026-12-23 15:12 UTC from ff38550 (master) · skill 0.1.46. Details: build_info.json
 
 # index.html.md
 
@@ -294,7 +294,7 @@ True
 | [`cli_format`](_autosummary/skill.cli_format.html.md#module-skill.cli_format)                             | Terminal-friendly formatting for CLI output.                                             |
 | [`completion`](_autosummary/skill.completion.html.md#module-skill.completion)                             | Shell completion setup and diagnostics.                                                  |
 | [`config`](_autosummary/skill.config.html.md#module-skill.config)                                     | Configuration management via platformdirs and TOML.                                      |
-| [`create`](_autosummary/skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally.                                                 |
+| [`create`](_autosummary/skill.create.html.md#skill.create)(name, \*[, description, body, owner, ...]) | Create a new skill and store it locally; `FileExistsError` if the store has it.          |
 | [`install`](_autosummary/skill.install.html.md#skill.install)(key, \*[, agent_targets, scope, ...])    | Install a skill into one or more agent target directories.                               |
 | [`layer`](_autosummary/skill.layer.html.md#module-skill.layer)                                       | Layer a specialisation over a core skill: core + keyed overlay -> one rendered SKILL.md. |
 | [`overlay`](_autosummary/skill.overlay.html.md#module-skill.overlay)                                   | The overlay engine: a markdown base plus a keyed overlay, applied and linted.            |
@@ -1203,7 +1203,7 @@ Return the canonical skills storage directory.
 
 ### skill.create(name, `*`, description='', body='', owner='_local', store=None)
 
-Create a new skill and store it locally.
+Create a new skill and store it locally; `FileExistsError` if the store has it.
 
 ```pycon
 >>> import tempfile
@@ -1214,6 +1214,10 @@ Create a new skill and store it locally.
 'my-skill'
 >>> '_local/my-skill' in store
 True
+>>> create('my-skill', store=store)
+Traceback (most recent call last):
+...
+FileExistsError: _local/my-skill exists already; `skill show _local/my-skill` prints its folder: edit its SKILL.md there, or move the folder away
 ```
 
 * **Return type:**
@@ -2817,20 +2821,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-22 14:37 UTC** from commit ddbfe8c on branch master, for **skill 0.1.46** (from pyproject.toml).
+This documentation was built on **2026-12-23 15:12 UTC** from commit ff38550 on branch master, for **skill 0.1.46** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.46) is ahead of the latest release on PyPI (0.1.45): these docs describe unreleased code.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | ddbfe8c896e32f0f5cb89631b8458554ef0787de |
+| Commit              | ff38550137cdf685188b3a299a657482066ec236 |
 | Branch              | master                                   |
-| Tags at this commit | 0.1.46                                   |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/skill          |
 
@@ -2839,9 +2841,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51083959033                                                                   |
+| Run          | 51365237530                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 86552ae2ef5929f9125a0a2d4f5e5fe6645ba1bb (in the history of the built commit) |
+| Event commit | ff38550137cdf685188b3a299a657482066ec236 (in the history of the built commit) |
 
 ## Tools
 
@@ -2866,13 +2868,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.45, older than the documented version (0.1.46).
+Latest release: 0.1.46, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout ddbfe8c896e32f0f5cb89631b8458554ef0787de
+git checkout ff38550137cdf685188b3a299a657482066ec236
 pip install "epythet==0.2.26"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

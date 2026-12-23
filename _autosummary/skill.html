@@ -233,7 +233,7 @@
 <td><p>Configuration management via platformdirs and TOML.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="skill.create.html#skill.create" title="skill.create"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create</span></code></a>(name, *[, description, body, owner, ...])</p></td>
-<td><p>Create a new skill and store it locally.</p></td>
+<td><p>Create a new skill and store it locally; <code class="docutils literal notranslate"><span class="pre">FileExistsError</span></code> if the store has it.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="skill.install.html#skill.install" title="skill.install"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install</span></code></a>(key, *[, agent_targets, scope, ...])</p></td>
 <td><p>Install a skill into one or more agent target directories.</p></td>
