@@ -1086,16 +1086,21 @@ def _remove_legacy_artifacts(
 _SKILL_MARKER = "SKILL.md"
 
 
-def _has_skills(directory: Path) -> bool:
-    """Return True if ``directory`` contains at least one skill subdirectory."""
+def _has_skills(directory: Path, *, if_closed: bool = True) -> bool:
+    """Return True if ``directory`` contains at least one skill subdirectory.
+
+    A subdirectory that may not be looked at counts as ``if_closed``: as a skill where
+    only skills are kept (whoever reads it then says why it is skipped), and not in a
+    folder that may be anything.
+    """
     if not directory.is_dir():
         return False
 
     def is_skill(child: Path) -> bool:
         try:
             return child.is_dir() and (child / _SKILL_MARKER).exists()
-        except OSError:  # it may not be looked at: no sign of a skill
-            return False
+        except OSError:
+            return if_closed
 
     return any(map(is_skill, directory.iterdir()))
 
@@ -1115,7 +1120,7 @@ def _resolve_skills_source(source: Path) -> Path:
     5. Fall back to ``source`` as-is (will yield nothing if no skills found).
     """
     # 1. Direct: source already contains skill subdirs
-    if _has_skills(source):
+    if _has_skills(source, if_closed=False):
         return source
 
     # 2. Canonical top-level skills/ (gh skill / npx skills layout)

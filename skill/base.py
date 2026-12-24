@@ -291,7 +291,7 @@ def _has_skill_md(folder: Path) -> bool:
     """Whether ``folder`` holds a SKILL.md, or may: one that may not be looked at counts, so that :func:`_load_skill` says so."""
     try:
         (folder / "SKILL.md").stat()
-    except (FileNotFoundError, NotADirectoryError):
+    except (FileNotFoundError, NotADirectoryError, ValueError):  # ValueError: no path
         return False
     except OSError:
         return True
@@ -317,12 +317,14 @@ def _skill_keys(root: Path) -> Iterator[str]:
                 yield f"{owner_dir.name}/{skill_dir.name}"
 
 
+#: YAML's words for what it sees only later: an open quote or bracket, a forgotten colon.
+_SEEN_LATE = re.compile(r"end of stream|<stream end>|could not find expected ':'")
+
+
 def _where(error: yaml.YAMLError, path: Path) -> str:
     """`` (line N)``, the line of SKILL.md an error is about, or nothing when it names none."""
     mark = getattr(error, "problem_mark", None)
-    if "end of stream" in str(
-        getattr(error, "problem", "")
-    ):  # an open quote: where it opens
+    if _SEEN_LATE.search(str(getattr(error, "problem", ""))):
         mark = getattr(error, "context_mark", None) or mark
     if mark is None:
         return ""

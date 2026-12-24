@@ -20,6 +20,9 @@ UNREADABLE = {  # nothing of it can be shown
     "unquoted-colon": (b"---\nname: bad\ndescription: Use when: asked\n---\nBody.\n", "not valid YAML.*line 3"),
     "a-tab": (b"---\nname: bad\n\tdescription: x\n---\nBody.\n", "not valid YAML.*line 3"),
     "open-quote": (b"\n\n---\nname: bad\ndescription: 'x\nmore: y\n---\nBody.\n", "not valid YAML.*line 5"),
+    "open-bracket": (b"---\nname: bad\ndescription: x\ntags: [a, b\n---\nBody.\n", "not valid YAML.*line 4"),
+    "no-colon": (b"---\nname: bad\ndescription x\nmore: y\n---\nBody.\n", "not valid YAML.*line 3"),
+    "no-colon-at-the-end": (b"---\nname: bad\ndescription x\n---\nBody.\n", "not valid YAML.*line 3"),
     "not-a-mapping": (b"---\n- name\n- description\n---\nBody.\n", "mapping"),
     "no-such-date": (b"---\nname: bad\ndescription: x\nupdated: 2026-13-45\n---\nBody.\n", "not valid YAML"),
     "wrong-tag": (b"---\nname: bad\ndescription: x\non: !!bool maybe\n---\nBody.\n", "not valid YAML"),
@@ -135,6 +138,23 @@ def test_a_closed_folder_that_is_no_skill_does_not_hide_the_skills_beside_it(clo
     assert sorted(link_skills(str(root), target=str(target), copy=True)) == ["closed", "greet"]
 
 
+@pytest.mark.parametrize("beside", [False, True])
+def test_a_project_whose_skills_are_all_closed_is_told_so(closed, tmp_path, beside):
+    folder, close = closed
+    root = tmp_path / "project"
+    root.mkdir()
+    folder.rename(root / "skills")
+    if beside:
+        (root / ".claude" / "skills" / "wave").mkdir(parents=True)
+        (root / ".claude" / "skills" / "wave" / "SKILL.md").write_text(GOOD.format(name="wave"), encoding="utf-8")
+    for name in ("closed", "greet"):
+        close(root / "skills" / name)
+    target = tmp_path / "target"
+    target.mkdir()
+    with pytest.warns(UserWarning, match="Skipping invalid skill 'closed'.*cannot be read"):
+        assert not link_skills(str(root), target=str(target), copy=True)
+
+
 def test_an_owner_whose_folder_may_not_be_opened_is_skipped(closed):
     folder, close = closed
     (folder.parent / "bob" / "wave").mkdir(parents=True)
@@ -170,7 +190,8 @@ def test_validate_by_key_says_it_too(skills, monkeypatch):
     create_module = importlib.import_module("skill.create")  # the package exports a function of this name
     monkeypatch.setattr(create_module, "LocalSkillStore", lambda: LocalSkillStore(root=folder.parent))
     assert any(re.search(message, issue) for issue in validate("alice/bad"))
-    assert validate("alice/greet") == [] and "Not a valid" in validate("alice/none")[0]
+    assert validate("alice/greet") == []
+    assert all("Not a valid" in validate(key)[0] for key in ("alice/none", "alice/a\0b"))
 
 
 def test_an_empty_metadata_key_is_no_metadata(tmp_path, recwarn):
