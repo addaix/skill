@@ -429,3 +429,51 @@ def test_what_was_there_is_named_when_it_cannot_be_put_back(data, home, monkeypa
     with pytest.warns(UserWarning, match="is now at"):
         rows = install_bundled(data, homes=[home], copy=True, only="alpha")
     assert actions(rows) == {"alpha": "error"}
+
+
+def update_bundled(src, home):
+    install_bundled(src.parent.parent, homes=[home], copy=True, only=src.name)
+
+
+def update_linked(src, home):
+    try:
+        _create_link(src, home / "skills" / src.name, copy=True)
+    except FileExistsError:
+        pass
+
+
+@pytest.mark.parametrize("update", [update_bundled, update_linked])
+@pytest.mark.parametrize("added", [".git", "scripts/.git", "scripts/.hg", "linked"])
+def test_neither_installer_drops_what_was_added(data, home, tmp_path, update, added):
+    install_bundled(data, homes=[home], copy=True, only="alpha")
+    mine = home / "skills/alpha" / added
+    if added == "linked":
+        (tmp_path / "elsewhere").mkdir()
+        mine.symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    else:
+        mine.mkdir(parents=True)
+        (mine / "HEAD").write_text("x")
+    write(data, "v2")
+    update(data / "skills/alpha", home)
+    assert mine.exists()
+    assert (home / "skills/alpha/SKILL.md").read_text() == "v1"
+
+
+def test_a_source_with_its_own_history_is_refreshed(home, tmp_path):
+    src = tmp_path / "alpha"
+    (src / ".git").mkdir(parents=True)
+    (src / ".git/HEAD").write_text("x")
+    for text in ("v1", "v2"):
+        (src / "SKILL.md").write_text(text)
+        update_linked(src, home)
+        assert (home / "skills/alpha/SKILL.md").read_text() == text
+
+
+def test_a_copy_is_refreshed_from_the_project_of_its_package(data, home, tmp_path):
+    """First from the wheel, then from the checkout, whose skills lie beside the package."""
+    install_bundled(data, homes=[home], copy=True, only="alpha")
+    project = tmp_path / "project/skills/alpha"
+    project.mkdir(parents=True)
+    (project / "SKILL.md").write_text("v2")
+    update_linked(project, home)
+    assert (home / "skills/alpha/SKILL.md").read_text() == "v2"

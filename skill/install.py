@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from skill.base import Skill, _has_skill_md, _load_skill
-from skill.bundled import _package_of
+from skill.bundled import _has_additions, _package_of
 from skill.overlay import _front_matter_end, mark_pattern, sha256_text, stamp, unstamp
 from skill.stores import LocalSkillStore
 from skill.translate import translators
@@ -435,9 +435,13 @@ def _is_install_of(
                 if key is not None
                 else marker.get("key") is None
                 and marker.get("name") == name
-                and marker.get("package") in (None, _package_of(source))
+                and len({marker.get("package"), _package_of(source)} - {None}) < 2
             )
-            return same_skill and marker.get("digest") == files_digest(tree_files(dest))
+            return (
+                same_skill
+                and marker.get("digest") == files_digest(tree_files(dest))
+                and not _has_additions(dest, source)
+            )
     except OSError:
         return False
     return False

@@ -192,6 +192,25 @@ def _read_marker(dest: Path) -> dict:
     return marker if isinstance(marker, dict) else {}
 
 
+def _has_additions(dest: Path, src: Path) -> bool:
+    """Whether the copy ``dest`` holds, at any depth, what a comparison of files does not
+    see and ``src`` has not: a history (``.git``, ``.hg``), a linked folder, or a folder
+    that cannot be read."""
+    if not dest.is_dir():
+        return False
+    closed: list[OSError] = []
+    for folder, dirs, names in os.walk(dest, onerror=closed.append):
+        for name in [*dirs, *names]:
+            path = Path(folder, name)
+            history = name in (".git", ".hg")
+            if (history or (name in dirs and _is_link(path))) and not os.path.lexists(
+                src / path.relative_to(dest)
+            ):
+                return True
+        dirs[:] = [d for d in dirs if d not in NOISE_DIRS]
+    return bool(closed)
+
+
 def _copied_state(dest: Path, src: Path) -> str:
     """``"ours"`` for a copy placed here for the same asset and package and not edited
     since, ``"edited"`` for one changed since, else ``""``. A source outside any package
@@ -203,9 +222,8 @@ def _copied_state(dest: Path, src: Path) -> str:
     placed = (marker.get("key"), marker.get("name"), marker.get("package"))
     if placed != (None, _asset_name(src), package):
         return ""
-    if any((dest / history).exists() for history in (".git", ".hg")):
-        return "edited"
-    return "ours" if marker.get("digest") == _digest(dest) else "edited"
+    unedited = marker.get("digest") == _digest(dest) and not _has_additions(dest, src)
+    return "ours" if unedited else "edited"
 
 
 def _mark(dest: Path, src: Path) -> None:
