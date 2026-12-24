@@ -211,6 +211,8 @@ may point to different locations.
   translations remain as `cursor-rules`, `copilot-instructions`, `windsurf-rules`,
   `cline-rules` and `gemini-md`; an older install under those is flagged when the
   native one is added, and removed with `uninstall(key, agent_targets=['cursor-rules'])`.
+  A rules file that this package did not write, or that was edited since, is kept
+  unless `force=True`.
 - **Symlinks break if the source moves.** If a user reorganizes their project,
   skill symlinks may dangle. Check with `ls -la` and re-link if needed.
 - **`scope='project'` requires being in a project.** If `find_project_root()`
