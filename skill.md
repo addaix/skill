@@ -1,4 +1,4 @@
-> built 2026-12-24 13:24 UTC from a0d2b15 (master) · skill 0.1.51. Details: build_info.json
+> built 2026-12-24 13:33 UTC from 1c2f077 (master) · skill 0.1.53. Details: build_info.json
 
 # index.html.md
 
@@ -101,6 +101,8 @@ skill link-skills /path/to/project
 skill link-skills /path/to/project --target ~/.claude/skills --force
 skill check-wheel-skills dist/my_pkg-0.1.0-py3-none-any.whl     # skills/ shipped once, as my_pkg/_skills
 ```
+
+Without `--scope` and `--copy`, `install`, `install-from-package`, `uninstall` and (for the method) `link-skills` follow `default_scope` (`"project"` or `"global"`) and `install_method` (`"symlink"` or `"copy"`) in `config.toml`, in the folder `skill.config.config_dir()`; without them, a link in the project. A `--project-dir` without `--scope` means that project.
 
 To ship a package’s top-level `skills/` inside its wheel too (the `wheel-included-skills` method), add `[tool.hatch.build.targets.wheel.force-include]` with `"skills" = "my_pkg/_skills"` to `pyproject.toml` and check each build with `skill check-wheel-skills`. Users then run `skill install-from-package my-pkg` (for an editable install it reads the project’s `skills/` in place).
 
@@ -1120,6 +1122,12 @@ Root configuration schema with sensible defaults for zero-config first run.
 'symlink'
 ```
 
+`default_agent_targets`, `default_scope` (`"project"` or `"global"`) and
+`install_method` (`"symlink"` or `"copy"`) are what `install`,
+`install_from_package` and `uninstall` do when they are not told; `link_skills`
+follows `install_method` only. `ai_api_key` and `search_cache_ttl` are kept but nothing reads them
+yet: the AI providers take their keys from the environment, and searches are not cached.
+
 ### skill.config.cache_dir()
 
 Return the platform-specific cache directory for skill.
@@ -1241,7 +1249,7 @@ FileExistsError: _local/my-skill exists already; `skill show _local/my-skill` pr
 
 # skill.install
 
-### skill.install(key, `*`, agent_targets=None, scope='project', copy=False, force=False, project_dir=None, store=None)
+### skill.install(key, `*`, agent_targets=None, scope=None, copy=None, force=False, project_dir=None, store=None)
 
 Install a skill into one or more agent target directories.
 
@@ -1251,8 +1259,9 @@ was installed.
 * **Parameters:**
   * **key** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – Canonical skill key (e.g., `'owner/skill-name'`).
   * **agent_targets** ([`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Agent targets to install into. Defaults to config’s `default_agent_targets`.
-  * **scope** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – `'project'` (default) or `'global'`.
-  * **copy** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, copy instead of symlink.
+  * **scope** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – `'project'` or `'global'`. Defaults to `'project'` when `project_dir` is
+    given, else to config’s `default_scope`.
+  * **copy** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Copy (True) or symlink (False). Defaults to config’s `install_method`.
   * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, overwrite existing files/links. Without it, whatever this package did
     not install for the same skill, or was edited since, raises `FileExistsError`,
     rules files included. A skill’s section of a shared file (`copilot-instructions`,
@@ -2844,20 +2853,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-24 13:24 UTC** from commit a0d2b15 on branch master, for **skill 0.1.51** (from pyproject.toml).
+This documentation was built on **2026-12-24 13:33 UTC** from commit 1c2f077 on branch master, for **skill 0.1.53** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.51) is behind the latest release on PyPI (0.1.52): `pip install skill` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | a0d2b15d45e0746a181b29dc919445f9365cbb5c |
+| Commit              | 1c2f077b28c0b539efab33d558e2fe46dd47322c |
 | Branch              | master                                   |
-| Tags at this commit | none                                     |
+| Tags at this commit | 0.1.53                                   |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/skill          |
 
@@ -2866,9 +2873,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51593977275                                                                   |
+| Run          | 51595449947                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | a0d2b15d45e0746a181b29dc919445f9365cbb5c (in the history of the built commit) |
+| Event commit | 729da8d843ebb51b337d0bafae524dd917ec9555 (in the history of the built commit) |
 
 ## Tools
 
@@ -2893,13 +2900,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.52, newer than the documented version (0.1.51).
+Latest release: 0.1.53, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout a0d2b15d45e0746a181b29dc919445f9365cbb5c
+git checkout 1c2f077b28c0b539efab33d558e2fe46dd47322c
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

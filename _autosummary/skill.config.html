@@ -182,6 +182,11 @@
 </span><span id="line-5"><span class="go">'symlink'</span>
 </span></code></pre></div>
 </div>
+<p><code class="docutils literal notranslate"><span class="pre">default_agent_targets</span></code>, <code class="docutils literal notranslate"><span class="pre">default_scope</span></code> (<code class="docutils literal notranslate"><span class="pre">"project"</span></code> or <code class="docutils literal notranslate"><span class="pre">"global"</span></code>) and
+<code class="docutils literal notranslate"><span class="pre">install_method</span></code> (<code class="docutils literal notranslate"><span class="pre">"symlink"</span></code> or <code class="docutils literal notranslate"><span class="pre">"copy"</span></code>) are what <code class="docutils literal notranslate"><span class="pre">install</span></code>,
+<code class="docutils literal notranslate"><span class="pre">install_from_package</span></code> and <code class="docutils literal notranslate"><span class="pre">uninstall</span></code> do when they are not told; <code class="docutils literal notranslate"><span class="pre">link_skills</span></code>
+follows <code class="docutils literal notranslate"><span class="pre">install_method</span></code> only. <code class="docutils literal notranslate"><span class="pre">ai_api_key</span></code> and <code class="docutils literal notranslate"><span class="pre">search_cache_ttl</span></code> are kept but nothing reads them
+yet: the AI providers take their keys from the environment, and searches are not cached.</p>
 <dl class="field-list simple">
 </dl>
 </dd></dl>
@@ -313,7 +318,7 @@
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=56cc1d78"></script>
+<script src="../_static/documentation_options.js?v=c54c130b"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
