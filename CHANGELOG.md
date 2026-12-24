@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.53] - 2026-12-24
+
+- Installers read the configured scope and method ([#79](https://github.com/addaix/skill/pull/79))
+
 ## [0.1.52] - 2026-12-24
 
 - install_bundled: an unedited copy follows its package, an edited one stays ([#77](https://github.com/addaix/skill/pull/77))
