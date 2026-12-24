@@ -1,17 +1,15 @@
 # About this build
 
-This documentation was built on **2026-12-24 07:05 UTC** from commit e3044af on branch master, for **skill 0.1.47** (from pyproject.toml).
+This documentation was built on **2026-12-24 07:27 UTC** from commit a0d14ee on branch master, for **skill 0.1.48** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.47) is behind the latest release on PyPI (0.1.48): `pip install skill` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | e3044af1f10c7ca6eb6b728d32be623c6541002f |
+| Commit              | a0d14ee2fe449aa0d76cd1899e93e90ad871fead |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -22,9 +20,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51532214105                                                                   |
+| Run          | 51535717339                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | e3044af1f10c7ca6eb6b728d32be623c6541002f (in the history of the built commit) |
+| Event commit | a0d14ee2fe449aa0d76cd1899e93e90ad871fead (in the history of the built commit) |
 
 ## Tools
 
@@ -49,13 +47,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.48, newer than the documented version (0.1.47).
+Latest release: 0.1.48, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout e3044af1f10c7ca6eb6b728d32be623c6541002f
+git checkout a0d14ee2fe449aa0d76cd1899e93e90ad871fead
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
