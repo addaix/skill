@@ -21,6 +21,7 @@ UNREADABLE = {  # nothing of it can be shown
     "a-tab": (b"---\nname: bad\n\tdescription: x\n---\nBody.\n", "not valid YAML.*line 3"),
     "open-quote": (b"\n\n---\nname: bad\ndescription: 'x\nmore: y\n---\nBody.\n", "not valid YAML.*line 5"),
     "open-bracket": (b"---\nname: bad\ndescription: x\ntags: [a, b\n---\nBody.\n", "not valid YAML.*line 4"),
+    "open-bracket-before-a-key": (b"---\nname: bad\ntags: [a, b\nmore: y\n---\nBody.\n", "not valid YAML.*line 3"),
     "no-colon": (b"---\nname: bad\ndescription x\nmore: y\n---\nBody.\n", "not valid YAML.*line 3"),
     "no-colon-at-the-end": (b"---\nname: bad\ndescription x\n---\nBody.\n", "not valid YAML.*line 3"),
     "not-a-mapping": (b"---\n- name\n- description\n---\nBody.\n", "mapping"),
@@ -138,15 +139,33 @@ def test_a_closed_folder_that_is_no_skill_does_not_hide_the_skills_beside_it(clo
     assert sorted(link_skills(str(root), target=str(target), copy=True)) == ["closed", "greet"]
 
 
-@pytest.mark.parametrize("beside", [False, True])
-def test_a_project_whose_skills_are_all_closed_is_told_so(closed, tmp_path, beside):
+def test_a_target_that_holds_a_closed_folder_is_not_taken_for_one_of_skills(closed, tmp_path):
+    folder, close = closed
+    documents = tmp_path / "documents"
+    (documents / "private").mkdir(parents=True)
+    (documents / "letters.txt").write_text("Dear Ada", encoding="utf-8")
+    close(documents / "private")
+    with pytest.raises(ValueError):
+        link_skills(str(folder), target=str(documents), copy=True)
+
+
+def test_a_project_s_skills_that_can_be_read_come_before_closed_ones(closed, tmp_path):
+    folder, close = closed
+    root = tmp_path / "project"
+    (root / "skills" / "cache").mkdir(parents=True)
+    (root / ".claude").mkdir()
+    folder.rename(root / ".claude" / "skills")
+    close(root / "skills" / "cache")
+    target = tmp_path / "target"
+    target.mkdir()
+    assert sorted(link_skills(str(root), target=str(target), copy=True)) == ["closed", "greet"]
+
+
+def test_a_project_whose_skills_are_all_closed_is_told_so(closed, tmp_path):
     folder, close = closed
     root = tmp_path / "project"
     root.mkdir()
     folder.rename(root / "skills")
-    if beside:
-        (root / ".claude" / "skills" / "wave").mkdir(parents=True)
-        (root / ".claude" / "skills" / "wave" / "SKILL.md").write_text(GOOD.format(name="wave"), encoding="utf-8")
     for name in ("closed", "greet"):
         close(root / "skills" / name)
     target = tmp_path / "target"

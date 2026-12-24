@@ -318,7 +318,9 @@ def _skill_keys(root: Path) -> Iterator[str]:
 
 
 #: YAML's words for what it sees only later: an open quote or bracket, a forgotten colon.
-_SEEN_LATE = re.compile(r"end of stream|<stream end>|could not find expected ':'")
+_SEEN_LATE = re.compile(
+    r"end of stream|<stream end>|could not find expected ':'|expected ',' or"
+)
 
 
 def _where(error: yaml.YAMLError, path: Path) -> str:

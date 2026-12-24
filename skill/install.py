@@ -774,13 +774,15 @@ def find_package_skills(distribution: str) -> Path:
         for location in (spec.submodule_search_locations or ()) if spec else ():
             for subpath in PACKAGE_SKILLS_SUBPATHS:
                 candidate = Path(location, *subpath)
-                if _has_skills(candidate):
+                if _has_skills(candidate, if_closed=True):
                     return candidate
     root = _editable_project_root(dist)
     if root is not None:
         for subpath in EDITABLE_SKILLS_SUBPATHS:
             candidate = Path(root, *subpath)
-            if _has_skills(candidate) and _maps_skills_into_wheel(root, subpath):
+            if _has_skills(candidate, if_closed=True) and _maps_skills_into_wheel(
+                root, subpath
+            ):
                 return candidate
     raise LookupError(
         f"Distribution {distribution!r} ships no skills (looked for "
@@ -1086,21 +1088,23 @@ def _remove_legacy_artifacts(
 _SKILL_MARKER = "SKILL.md"
 
 
-def _has_skills(directory: Path, *, if_closed: bool = True) -> bool:
+def _has_skills(directory: Path, *, if_closed: bool = False) -> bool:
     """Return True if ``directory`` contains at least one skill subdirectory.
 
-    A subdirectory that may not be looked at counts as ``if_closed``: as a skill where
-    only skills are kept (whoever reads it then says why it is skipped), and not in a
-    folder that may be anything.
+    One that may not be looked at counts as ``if_closed``: give True for a folder that
+    holds skills by convention, so that whoever reads them says why they are skipped.
     """
     if not directory.is_dir():
         return False
 
     def is_skill(child: Path) -> bool:
         try:
-            return child.is_dir() and (child / _SKILL_MARKER).exists()
+            (child / _SKILL_MARKER).stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return False
         except OSError:
             return if_closed
+        return True
 
     return any(map(is_skill, directory.iterdir()))
 
@@ -1120,27 +1124,22 @@ def _resolve_skills_source(source: Path) -> Path:
     5. Fall back to ``source`` as-is (will yield nothing if no skills found).
     """
     # 1. Direct: source already contains skill subdirs
-    if _has_skills(source, if_closed=False):
+    if _has_skills(source):
         return source
 
-    # 2. Canonical top-level skills/ (gh skill / npx skills layout)
-    top_level_skills = source / "skills"
-    if _has_skills(top_level_skills):
-        return top_level_skills
-
-    # 3. .claude/skills convention
-    claude_skills = source / ".claude" / "skills"
-    if _has_skills(claude_skills):
-        return claude_skills
+    # 2. Canonical top-level skills/ (gh skill / npx skills layout), 3. .claude/skills
+    conventional = [source / "skills", source / ".claude" / "skills"]
 
     # 4. {pkg}/data/skills convention (Python projects)
-    pyproject = source / "pyproject.toml"
-    if pyproject.exists():
+    if (source / "pyproject.toml").exists():
         # Infer package name from the directory name (common convention)
         pkg_name = source.name.replace("-", "_")
-        pkg_skills = source / pkg_name / "data" / "skills"
-        if _has_skills(pkg_skills):
-            return pkg_skills
+        conventional.append(source / pkg_name / "data" / "skills")
+
+    for if_closed in (False, True):  # one with a skill that can be read comes first
+        for folder in conventional:
+            if _has_skills(folder, if_closed=if_closed):
+                return folder
 
     return source
 
