@@ -12,7 +12,10 @@ was installed.
   * **agent_targets** ([`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Agent targets to install into. Defaults to config’s `default_agent_targets`.
   * **scope** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – `'project'` (default) or `'global'`.
   * **copy** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, copy instead of symlink.
-  * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, overwrite existing files/links.
+  * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, overwrite existing files/links. Without it, whatever this package did
+    not install for the same skill, or was edited since, raises `FileExistsError`,
+    rules files included. A skill’s section of a shared file (`copilot-instructions`,
+    `gemini-md`) is always rewritten.
   * **project_dir** ([`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) | [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Project root. Auto-detected if None.
   * **store** ([`LocalSkillStore`](skill.stores.html.md#skill.stores.LocalSkillStore) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Skill store to read from. Uses default if None.
 * **Return type:**

@@ -4,9 +4,10 @@ Pure helpers with zero internal imports.
 
 ### Module Attributes
 
-| [`INSTALL_MARKER`](#skill.util.INSTALL_MARKER)   | The marker file `skill.install` writes into each copy it makes (never shipped).   |
-|-------------------------------------------------------------------|-----------------------------------------------------------------------------------|
-| [`LAYER_MARKER`](#skill.util.LAYER_MARKER)     | The marker file `skill.layer` writes beside the SKILL.md it renders.              |
+| [`INSTALL_MARKER`](#skill.util.INSTALL_MARKER)    | The marker file `skill.install` writes into each copy it makes (never shipped).                                                           |
+|--------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| [`LAYER_MARKER`](#skill.util.LAYER_MARKER)      | The marker file `skill.layer` writes beside the SKILL.md it renders.                                                                      |
+| [`RULES_FILE_MARKER`](#skill.util.RULES_FILE_MARKER) | The name in the GENERATED line `skill.install` writes into a rules file (Cursor, Windsurf, Cline), by which it knows its own files again. |
 
 ### Functions
 
@@ -57,6 +58,11 @@ Supports 1-part (name only), 2-part (owner/name), and 3-part
 
 * **Return type:**
   [`ParsedKey`](#skill.util.ParsedKey)
+
+### skill.util.RULES_FILE_MARKER *= 'skill install'*
+
+The name in the GENERATED line `skill.install` writes into a rules file (Cursor,
+Windsurf, Cline), by which it knows its own files again.
 
 ### skill.util.atomic_write(path, content)
 

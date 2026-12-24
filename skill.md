@@ -1,4 +1,4 @@
-> built 2026-12-24 07:27 UTC from a0d14ee (master) · skill 0.1.48. Details: build_info.json
+> built 2026-12-24 12:24 UTC from 4ddb3e6 (master) · skill 0.1.49. Details: build_info.json
 
 # index.html.md
 
@@ -1242,7 +1242,10 @@ was installed.
   * **agent_targets** ([`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`str`](https://docs.python.org/3/builtins/stdtypes.html#str)] | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Agent targets to install into. Defaults to config’s `default_agent_targets`.
   * **scope** ([`str`](https://docs.python.org/3/builtins/stdtypes.html#str)) – `'project'` (default) or `'global'`.
   * **copy** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, copy instead of symlink.
-  * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, overwrite existing files/links.
+  * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, overwrite existing files/links. Without it, whatever this package did
+    not install for the same skill, or was edited since, raises `FileExistsError`,
+    rules files included. A skill’s section of a shared file (`copilot-instructions`,
+    `gemini-md`) is always rewritten.
   * **project_dir** ([`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) | [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Project root. Auto-detected if None.
   * **store** ([`LocalSkillStore`](_autosummary/skill.stores.html.md#skill.stores.LocalSkillStore) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Skill store to read from. Uses default if None.
 * **Return type:**
@@ -2483,9 +2486,10 @@ Pure helpers with zero internal imports.
 
 ### Module Attributes
 
-| [`INSTALL_MARKER`](_autosummary/skill.util.html.md#skill.util.INSTALL_MARKER)   | The marker file `skill.install` writes into each copy it makes (never shipped).   |
-|-------------------------------------------------------------------|-----------------------------------------------------------------------------------|
-| [`LAYER_MARKER`](_autosummary/skill.util.html.md#skill.util.LAYER_MARKER)     | The marker file `skill.layer` writes beside the SKILL.md it renders.              |
+| [`INSTALL_MARKER`](_autosummary/skill.util.html.md#skill.util.INSTALL_MARKER)    | The marker file `skill.install` writes into each copy it makes (never shipped).                                                           |
+|--------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------|
+| [`LAYER_MARKER`](_autosummary/skill.util.html.md#skill.util.LAYER_MARKER)      | The marker file `skill.layer` writes beside the SKILL.md it renders.                                                                      |
+| [`RULES_FILE_MARKER`](_autosummary/skill.util.html.md#skill.util.RULES_FILE_MARKER) | The name in the GENERATED line `skill.install` writes into a rules file (Cursor, Windsurf, Cline), by which it knows its own files again. |
 
 ### Functions
 
@@ -2536,6 +2540,11 @@ Supports 1-part (name only), 2-part (owner/name), and 3-part
 
 * **Return type:**
   [`ParsedKey`](_autosummary/skill.util.html.md#skill.util.ParsedKey)
+
+### skill.util.RULES_FILE_MARKER *= 'skill install'*
+
+The name in the GENERATED line `skill.install` writes into a rules file (Cursor,
+Windsurf, Cline), by which it knows its own files again.
 
 ### skill.util.atomic_write(path, content)
 
@@ -2823,16 +2832,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-24 07:27 UTC** from commit a0d14ee on branch master, for **skill 0.1.48** (from pyproject.toml).
+This documentation was built on **2026-12-24 12:24 UTC** from commit 4ddb3e6 on branch master, for **skill 0.1.49** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.49) is behind the latest release on PyPI (0.1.50): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | a0d14ee2fe449aa0d76cd1899e93e90ad871fead |
+| Commit              | 4ddb3e6760c4061643e78b591c3db3dee2336ead |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2843,9 +2854,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51535717339                                                                   |
+| Run          | 51584056066                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | a0d14ee2fe449aa0d76cd1899e93e90ad871fead (in the history of the built commit) |
+| Event commit | 4ddb3e6760c4061643e78b591c3db3dee2336ead (in the history of the built commit) |
 
 ## Tools
 
@@ -2870,13 +2881,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.48, the same as the documented version.
+Latest release: 0.1.50, newer than the documented version (0.1.49).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout a0d14ee2fe449aa0d76cd1899e93e90ad871fead
+git checkout 4ddb3e6760c4061643e78b591c3db3dee2336ead
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

@@ -10,6 +10,7 @@ skill.util
    
       INSTALL_MARKER
       LAYER_MARKER
+      RULES_FILE_MARKER
    
    .. rubric:: Functions
 
