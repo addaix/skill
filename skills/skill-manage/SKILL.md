@@ -214,7 +214,7 @@ may point to different locations.
   them all, and uninstalling for one removes it for all. The lossy rules-file
   translations remain as `cursor-rules`, `copilot-instructions`, `windsurf-rules`,
   `cline-rules` and `gemini-md`; an older install under those is flagged when the
-  native one is added, and removed with `uninstall(key, agent_targets=['cursor-rules'])`.
+  native one is added, and removed with `uninstall(key, agent_targets=['cursor-rules'], scope='project')`.
   `install` keeps a rules file that this package did not write, or that was edited since,
   unless `force=True`. `uninstall` keeps one that this package did not write; one it wrote
   goes with its edits when you name its own target (`cursor-rules`).

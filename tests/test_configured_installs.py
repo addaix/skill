@@ -68,8 +68,12 @@ def test_link_skills_and_packages_follow_the_config(place, tmp_path, monkeypatch
     assert not place.in_home.is_symlink()
 
 
-def test_a_named_project_is_the_scope(place):
+def test_a_named_project_is_the_scope(place, monkeypatch):
     place.write('default_scope = "global"\n')
+    monkeypatch.setattr(install_module, "find_package_skills", lambda d: place.source)
+    install_from_package("demo", project_dir=place.project_dir)
+    assert place.in_project.is_symlink() and not place.in_home.exists()
+    place.in_project.unlink()
     install("alice/greet", project_dir=place.project_dir, **place.kw)
     assert place.in_project.is_symlink() and not place.in_home.exists()
     uninstall("alice/greet", project_dir=place.project_dir, **place.kw)

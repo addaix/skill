@@ -136,7 +136,7 @@ def test_an_edited_file_goes_only_when_its_own_target_is_named(case):
     install("alice/lint", **kw)
     dest.write_text(dest.read_text(encoding="utf-8") + "my own line\n", encoding="utf-8")
     host = target.removesuffix("-rules")
-    with pytest.warns(UserWarning, match=f"agent_targets=\\['{target}'\\]"):
+    with pytest.warns(UserWarning, match=f"agent_targets=\\['{target}'\\], scope='project'"):
         assert uninstall("alice/lint", **{**kw, "agent_targets": [host]}) == {}
     assert uninstall("alice/lint", **kw) == {target: dest}
 

@@ -101,7 +101,8 @@ def install_from_package(
 ) -> str:
     """Install the skills an installed distribution ships (data/skills or _skills) into agent hosts.
 
-    --scope is project or global (default: the config's default_scope, else project).
+    --scope is project or global (default: project when --project-dir is given, else the
+    config's default_scope, else project).
     Links, or copies with --copy or when the config's install_method is copy."""
     installed = _install_from_package(
         distribution,
@@ -149,7 +150,8 @@ def install(
 ) -> str:
     """Install a skill into one or more agent target directories.
 
-    --scope is project or global (default: the config's default_scope, else project).
+    --scope is project or global (default: project when --project-dir is given, else the
+    config's default_scope, else project).
     Links, or copies with --copy or when the config's install_method is copy."""
     result = _install(
         key,
@@ -184,7 +186,8 @@ def uninstall(
 ) -> str:
     """Uninstall a skill from agent target directories.
 
-    --scope is project or global (default: the config's default_scope, else project)."""
+    --scope is project or global (default: project when --project-dir is given, else the
+    config's default_scope, else project)."""
     result = _uninstall(
         key,
         agent_targets=agent_targets,
