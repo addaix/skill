@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.48] - 2026-12-24
+
+- Skip a skill that cannot be read, with a message, and go on with the others ([#74](https://github.com/addaix/skill/pull/74))
+
 ## [0.1.47] - 2026-12-23
 
 - create and scaffold only make new skills ([#73](https://github.com/addaix/skill/pull/73))
