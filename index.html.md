@@ -152,7 +152,7 @@ this repo follows (real files in `skills/`, relative symlinks in `.claude/skills
 
 ### Where should a package’s skills live?
 
-Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](misc/docs/skill-placement-guide.md). To see what a repository does and move it to another method:
+Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](). To see what a repository does and move it to another method:
 
 ```bash
 skill placement .                                    # the method in use, and any problem
@@ -160,7 +160,7 @@ skill migrate-placement . --to package-data-skills   # dry run; add --apply to d
 ```
 
 Packages can also install their own GitHub-published skills programmatically via
-[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](skill/install.py),
+[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](),
 a thin wrapper over the `gh skill` CLI (GitHub CLI 2.90 or later). Pass `pin='v1.2.0'` (a tag or a commit SHA) for a reproducible install that `gh skill update` leaves alone.
 
 `skill` does not try to be an installer for every host: `gh skill` and [`npx skills`](https://github.com/vercel-labs/skills) cover dozens of hosts, with pinning and lockfiles. What they do not do is check a skill: `npx skills add` installs a skill whose `name` is invalid. Run `skill validate` before either.
@@ -199,4 +199,4 @@ Or via entry points in your `pyproject.toml`:
 my-host = "my_package:my_host_target"
 ```
 
-See [Plugin System Documentation](misc/docs/plugin_system.md) for full details on contracts, interfaces, and built-in registrations.
+See [Plugin System Documentation]() for full details on contracts, interfaces, and built-in registrations.

@@ -157,6 +157,8 @@ Parse YAML frontmatter delimited by `---` from markdown content.
 ({}, 'no frontmatter here')
 ```
 
+Raises `yaml.YAMLError`, and nothing else, for frontmatter that is not a YAML mapping.
+
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
 

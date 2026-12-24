@@ -34,7 +34,7 @@ Read source metadata for a skill, or empty dict if none.
 
 #### list_info()
 
-Return SkillInfo for all locally stored skills.
+Return SkillInfo for all locally stored skills, skipping any that cannot be read, with a warning.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`SkillInfo`](skill.base.html.md#skill.base.SkillInfo)]

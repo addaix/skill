@@ -199,7 +199,7 @@
 </span><span id="line-13"><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 </span><span id="line-14"><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 </span><span id="line-15">
-</span><span id="line-16"><span class="kn">from</span><span class="w"> </span><span class="nn">skill.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Skill</span>
+</span><span id="line-16"><span class="kn">from</span><span class="w"> </span><span class="nn">skill.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Skill</span><span class="p">,</span> <span class="n">_has_skill_md</span><span class="p">,</span> <span class="n">_load_skill</span>
 </span><span id="line-17"><span class="kn">from</span><span class="w"> </span><span class="nn">skill.stores</span><span class="w"> </span><span class="kn">import</span> <span class="n">LocalSkillStore</span>
 </span><span id="line-18"><span class="kn">from</span><span class="w"> </span><span class="nn">skill.translate</span><span class="w"> </span><span class="kn">import</span> <span class="n">translators</span>
 </span><span id="line-19"><span class="kn">from</span><span class="w"> </span><span class="nn">skill.util</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_project_root</span>
@@ -1059,8 +1059,8 @@
 </span><span id="line-870">            <span class="p">)</span>
 </span><span id="line-871">    <span class="n">installed</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="p">{}</span>
 </span><span id="line-872">    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">skill_dir</span> <span class="ow">in</span> <span class="n">_iter_skill_dirs</span><span class="p">(</span><span class="n">source</span><span class="p">):</span>
-</span><span id="line-873">        <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="o">.</span><span class="n">from_path</span><span class="p">(</span><span class="n">skill_dir</span><span class="p">)</span>
-</span><span id="line-874">        <span class="n">issues</span> <span class="o">=</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">)</span>
+</span><span id="line-873">        <span class="n">skill</span><span class="p">,</span> <span class="n">unreadable</span> <span class="o">=</span> <span class="n">_load_skill</span><span class="p">(</span><span class="n">skill_dir</span><span class="p">)</span>
+</span><span id="line-874">        <span class="n">issues</span> <span class="o">=</span> <span class="p">[</span><span class="n">unreadable</span><span class="p">]</span> <span class="k">if</span> <span class="n">skill</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">)</span>
 </span><span id="line-875">        <span class="k">if</span> <span class="n">issues</span><span class="p">:</span>
 </span><span id="line-876">            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
 </span><span id="line-877">                <span class="sa">f</span><span class="s2">"Skipping invalid skill </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> at </span><span class="si">{</span><span class="n">skill_dir</span><span class="si">}</span><span class="s2">: "</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">issues</span><span class="p">),</span>
@@ -1279,202 +1279,206 @@
 </span><span id="line-1090"><span class="w">    </span><span class="sd">"""Return True if ``directory`` contains at least one skill subdirectory."""</span>
 </span><span id="line-1091">    <span class="k">if</span> <span class="ow">not</span> <span class="n">directory</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
 </span><span id="line-1092">        <span class="k">return</span> <span class="kc">False</span>
-</span><span id="line-1093">    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span>
-</span><span id="line-1094">        <span class="n">child</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="n">child</span> <span class="o">/</span> <span class="n">_SKILL_MARKER</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
-</span><span id="line-1095">        <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="n">directory</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span>
-</span><span id="line-1096">    <span class="p">)</span>
-</span><span id="line-1097">
-</span><span id="line-1098">
-</span><span id="line-1099"><span class="k">def</span><span class="w"> </span><span class="nf">_resolve_skills_source</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
-</span><span id="line-1100"><span class="w">    </span><span class="sd">"""Find the actual skills directory given a path that might be a project root.</span>
+</span><span id="line-1093">
+</span><span id="line-1094">    <span class="k">def</span><span class="w"> </span><span class="nf">is_skill</span><span class="p">(</span><span class="n">child</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-1095">        <span class="k">try</span><span class="p">:</span>
+</span><span id="line-1096">            <span class="k">return</span> <span class="n">child</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="n">child</span> <span class="o">/</span> <span class="n">_SKILL_MARKER</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+</span><span id="line-1097">        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># it may not be looked at: no sign of a skill</span>
+</span><span id="line-1098">            <span class="k">return</span> <span class="kc">False</span>
+</span><span id="line-1099">
+</span><span id="line-1100">    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">is_skill</span><span class="p">,</span> <span class="n">directory</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()))</span>
 </span><span id="line-1101">
-</span><span id="line-1102"><span class="sd">    Resolution order:</span>
-</span><span id="line-1103">
-</span><span id="line-1104"><span class="sd">    1. If ``source`` itself contains skill subdirectories, use it directly.</span>
-</span><span id="line-1105"><span class="sd">    2. If ``source/skills`` exists and contains skills, use that. This is the</span>
-</span><span id="line-1106"><span class="sd">       canonical, cross-agent layout that ``gh skill``/``npx skills`` discover,</span>
-</span><span id="line-1107"><span class="sd">       so it takes precedence over the others when present.</span>
-</span><span id="line-1108"><span class="sd">    3. If ``source/.claude/skills`` exists and contains skills, use that.</span>
-</span><span id="line-1109"><span class="sd">    4. If ``source/{pkg}/data/skills`` exists for some package ``pkg`` (detected</span>
-</span><span id="line-1110"><span class="sd">       via ``pyproject.toml``), use that.</span>
-</span><span id="line-1111"><span class="sd">    5. Fall back to ``source`` as-is (will yield nothing if no skills found).</span>
-</span><span id="line-1112"><span class="sd">    """</span>
-</span><span id="line-1113">    <span class="c1"># 1. Direct: source already contains skill subdirs</span>
-</span><span id="line-1114">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">source</span><span class="p">):</span>
-</span><span id="line-1115">        <span class="k">return</span> <span class="n">source</span>
-</span><span id="line-1116">
-</span><span id="line-1117">    <span class="c1"># 2. Canonical top-level skills/ (gh skill / npx skills layout)</span>
-</span><span id="line-1118">    <span class="n">top_level_skills</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="s2">"skills"</span>
-</span><span id="line-1119">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">top_level_skills</span><span class="p">):</span>
-</span><span id="line-1120">        <span class="k">return</span> <span class="n">top_level_skills</span>
-</span><span id="line-1121">
-</span><span id="line-1122">    <span class="c1"># 3. .claude/skills convention</span>
-</span><span id="line-1123">    <span class="n">claude_skills</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="s2">".claude"</span> <span class="o">/</span> <span class="s2">"skills"</span>
-</span><span id="line-1124">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">claude_skills</span><span class="p">):</span>
-</span><span id="line-1125">        <span class="k">return</span> <span class="n">claude_skills</span>
-</span><span id="line-1126">
-</span><span id="line-1127">    <span class="c1"># 4. {pkg}/data/skills convention (Python projects)</span>
-</span><span id="line-1128">    <span class="n">pyproject</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="s2">"pyproject.toml"</span>
-</span><span id="line-1129">    <span class="k">if</span> <span class="n">pyproject</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-</span><span id="line-1130">        <span class="c1"># Infer package name from the directory name (common convention)</span>
-</span><span id="line-1131">        <span class="n">pkg_name</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
-</span><span id="line-1132">        <span class="n">pkg_skills</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="n">pkg_name</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"skills"</span>
-</span><span id="line-1133">        <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">pkg_skills</span><span class="p">):</span>
-</span><span id="line-1134">            <span class="k">return</span> <span class="n">pkg_skills</span>
-</span><span id="line-1135">
-</span><span id="line-1136">    <span class="k">return</span> <span class="n">source</span>
-</span><span id="line-1137">
-</span><span id="line-1138">
-</span><span id="line-1139"><span class="k">def</span><span class="w"> </span><span class="nf">_iter_skill_dirs</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
-</span><span id="line-1140"><span class="w">    </span><span class="sd">"""Yield ``(name, path)`` for each skill directory found under ``source``.</span>
+</span><span id="line-1102">
+</span><span id="line-1103"><span class="k">def</span><span class="w"> </span><span class="nf">_resolve_skills_source</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+</span><span id="line-1104"><span class="w">    </span><span class="sd">"""Find the actual skills directory given a path that might be a project root.</span>
+</span><span id="line-1105">
+</span><span id="line-1106"><span class="sd">    Resolution order:</span>
+</span><span id="line-1107">
+</span><span id="line-1108"><span class="sd">    1. If ``source`` itself contains skill subdirectories, use it directly.</span>
+</span><span id="line-1109"><span class="sd">    2. If ``source/skills`` exists and contains skills, use that. This is the</span>
+</span><span id="line-1110"><span class="sd">       canonical, cross-agent layout that ``gh skill``/``npx skills`` discover,</span>
+</span><span id="line-1111"><span class="sd">       so it takes precedence over the others when present.</span>
+</span><span id="line-1112"><span class="sd">    3. If ``source/.claude/skills`` exists and contains skills, use that.</span>
+</span><span id="line-1113"><span class="sd">    4. If ``source/{pkg}/data/skills`` exists for some package ``pkg`` (detected</span>
+</span><span id="line-1114"><span class="sd">       via ``pyproject.toml``), use that.</span>
+</span><span id="line-1115"><span class="sd">    5. Fall back to ``source`` as-is (will yield nothing if no skills found).</span>
+</span><span id="line-1116"><span class="sd">    """</span>
+</span><span id="line-1117">    <span class="c1"># 1. Direct: source already contains skill subdirs</span>
+</span><span id="line-1118">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">source</span><span class="p">):</span>
+</span><span id="line-1119">        <span class="k">return</span> <span class="n">source</span>
+</span><span id="line-1120">
+</span><span id="line-1121">    <span class="c1"># 2. Canonical top-level skills/ (gh skill / npx skills layout)</span>
+</span><span id="line-1122">    <span class="n">top_level_skills</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="s2">"skills"</span>
+</span><span id="line-1123">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">top_level_skills</span><span class="p">):</span>
+</span><span id="line-1124">        <span class="k">return</span> <span class="n">top_level_skills</span>
+</span><span id="line-1125">
+</span><span id="line-1126">    <span class="c1"># 3. .claude/skills convention</span>
+</span><span id="line-1127">    <span class="n">claude_skills</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="s2">".claude"</span> <span class="o">/</span> <span class="s2">"skills"</span>
+</span><span id="line-1128">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">claude_skills</span><span class="p">):</span>
+</span><span id="line-1129">        <span class="k">return</span> <span class="n">claude_skills</span>
+</span><span id="line-1130">
+</span><span id="line-1131">    <span class="c1"># 4. {pkg}/data/skills convention (Python projects)</span>
+</span><span id="line-1132">    <span class="n">pyproject</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="s2">"pyproject.toml"</span>
+</span><span id="line-1133">    <span class="k">if</span> <span class="n">pyproject</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+</span><span id="line-1134">        <span class="c1"># Infer package name from the directory name (common convention)</span>
+</span><span id="line-1135">        <span class="n">pkg_name</span> <span class="o">=</span> <span class="n">source</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"-"</span><span class="p">,</span> <span class="s2">"_"</span><span class="p">)</span>
+</span><span id="line-1136">        <span class="n">pkg_skills</span> <span class="o">=</span> <span class="n">source</span> <span class="o">/</span> <span class="n">pkg_name</span> <span class="o">/</span> <span class="s2">"data"</span> <span class="o">/</span> <span class="s2">"skills"</span>
+</span><span id="line-1137">        <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">pkg_skills</span><span class="p">):</span>
+</span><span id="line-1138">            <span class="k">return</span> <span class="n">pkg_skills</span>
+</span><span id="line-1139">
+</span><span id="line-1140">    <span class="k">return</span> <span class="n">source</span>
 </span><span id="line-1141">
-</span><span id="line-1142"><span class="sd">    A skill directory is any immediate subdirectory containing a ``SKILL.md``.</span>
-</span><span id="line-1143"><span class="sd">    """</span>
-</span><span id="line-1144">    <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
-</span><span id="line-1145">        <span class="k">raise</span> <span class="ne">NotADirectoryError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Not a directory: </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-</span><span id="line-1146">    <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
-</span><span id="line-1147">        <span class="k">if</span> <span class="n">child</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="n">child</span> <span class="o">/</span> <span class="n">_SKILL_MARKER</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-</span><span id="line-1148">            <span class="k">yield</span> <span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">child</span>
-</span><span id="line-1149">
-</span><span id="line-1150">
-</span><span id="line-1151"><span class="c1"># ---------------------------------------------------------------------------</span>
-</span><span id="line-1152"><span class="c1"># Target validation</span>
-</span><span id="line-1153"><span class="c1"># ---------------------------------------------------------------------------</span>
+</span><span id="line-1142">
+</span><span id="line-1143"><span class="k">def</span><span class="w"> </span><span class="nf">_iter_skill_dirs</span><span class="p">(</span><span class="n">source</span><span class="p">:</span> <span class="n">Path</span><span class="p">):</span>
+</span><span id="line-1144"><span class="w">    </span><span class="sd">"""Yield ``(name, path)`` for each skill directory found under ``source``.</span>
+</span><span id="line-1145">
+</span><span id="line-1146"><span class="sd">    A skill directory is any immediate subdirectory containing a ``SKILL.md``.</span>
+</span><span id="line-1147"><span class="sd">    """</span>
+</span><span id="line-1148">    <span class="k">if</span> <span class="ow">not</span> <span class="n">source</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+</span><span id="line-1149">        <span class="k">raise</span> <span class="ne">NotADirectoryError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Not a directory: </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="line-1150">    <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">source</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
+</span><span id="line-1151">        <span class="k">if</span> <span class="n">child</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">_has_skill_md</span><span class="p">(</span><span class="n">child</span><span class="p">):</span>
+</span><span id="line-1152">            <span class="k">yield</span> <span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">child</span>
+</span><span id="line-1153">
 </span><span id="line-1154">
-</span><span id="line-1155">
-</span><span id="line-1156"><span class="k">def</span><span class="w"> </span><span class="nf">_known_target_parents</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
-</span><span id="line-1157"><span class="w">    </span><span class="sd">"""Return the set of resolved parent directories for all known agent targets.</span>
+</span><span id="line-1155"><span class="c1"># ---------------------------------------------------------------------------</span>
+</span><span id="line-1156"><span class="c1"># Target validation</span>
+</span><span id="line-1157"><span class="c1"># ---------------------------------------------------------------------------</span>
 </span><span id="line-1158">
-</span><span id="line-1159"><span class="sd">    Only user-level (global) paths are read: for example ``~/.claude/skills`` for</span>
-</span><span id="line-1160"><span class="sd">    claude-code and ``~/.cursor/skills`` for cursor.</span>
-</span><span id="line-1161"><span class="sd">    """</span>
-</span><span id="line-1162">    <span class="n">parents</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
-</span><span id="line-1163">    <span class="n">home</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">())</span>
-</span><span id="line-1164">    <span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">AGENT_TARGETS</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
-</span><span id="line-1165">        <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">global_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-1166">            <span class="c1"># Format with a dummy name, then take the parent</span>
-</span><span id="line-1167">            <span class="n">p</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">target</span><span class="o">.</span><span class="n">global_path</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"_dummy"</span><span class="p">))</span>
-</span><span id="line-1168">            <span class="n">parents</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
-</span><span id="line-1169">    <span class="k">return</span> <span class="n">parents</span>
-</span><span id="line-1170">
-</span><span id="line-1171">
-</span><span id="line-1172"><span class="k">def</span><span class="w"> </span><span class="nf">_is_recognized_target</span><span class="p">(</span><span class="n">target_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="line-1173"><span class="w">    </span><span class="sd">"""Check whether ``target_path`` is a recognized skills target directory.</span>
+</span><span id="line-1159">
+</span><span id="line-1160"><span class="k">def</span><span class="w"> </span><span class="nf">_known_target_parents</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+</span><span id="line-1161"><span class="w">    </span><span class="sd">"""Return the set of resolved parent directories for all known agent targets.</span>
+</span><span id="line-1162">
+</span><span id="line-1163"><span class="sd">    Only user-level (global) paths are read: for example ``~/.claude/skills`` for</span>
+</span><span id="line-1164"><span class="sd">    claude-code and ``~/.cursor/skills`` for cursor.</span>
+</span><span id="line-1165"><span class="sd">    """</span>
+</span><span id="line-1166">    <span class="n">parents</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+</span><span id="line-1167">    <span class="n">home</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">())</span>
+</span><span id="line-1168">    <span class="k">for</span> <span class="n">target</span> <span class="ow">in</span> <span class="n">AGENT_TARGETS</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+</span><span id="line-1169">        <span class="k">if</span> <span class="n">target</span><span class="o">.</span><span class="n">global_path</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-1170">            <span class="c1"># Format with a dummy name, then take the parent</span>
+</span><span id="line-1171">            <span class="n">p</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">target</span><span class="o">.</span><span class="n">global_path</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="s2">"_dummy"</span><span class="p">))</span>
+</span><span id="line-1172">            <span class="n">parents</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">parent</span><span class="p">)</span>
+</span><span id="line-1173">    <span class="k">return</span> <span class="n">parents</span>
 </span><span id="line-1174">
-</span><span id="line-1175"><span class="sd">    Recognized if:</span>
-</span><span id="line-1176"><span class="sd">    - It matches a known agent target parent directory (e.g. ~/.claude/skills).</span>
-</span><span id="line-1177"><span class="sd">    - It already contains at least one skill subdirectory (existing skills dir).</span>
-</span><span id="line-1178"><span class="sd">    - It is empty or does not yet exist (fresh target — allow it).</span>
-</span><span id="line-1179"><span class="sd">    """</span>
-</span><span id="line-1180">    <span class="n">resolved</span> <span class="o">=</span> <span class="n">target_path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-</span><span id="line-1181">
-</span><span id="line-1182">    <span class="c1"># Known agent target directories</span>
-</span><span id="line-1183">    <span class="k">if</span> <span class="n">resolved</span> <span class="ow">in</span> <span class="n">_known_target_parents</span><span class="p">():</span>
-</span><span id="line-1184">        <span class="k">return</span> <span class="kc">True</span>
+</span><span id="line-1175">
+</span><span id="line-1176"><span class="k">def</span><span class="w"> </span><span class="nf">_is_recognized_target</span><span class="p">(</span><span class="n">target_path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-1177"><span class="w">    </span><span class="sd">"""Check whether ``target_path`` is a recognized skills target directory.</span>
+</span><span id="line-1178">
+</span><span id="line-1179"><span class="sd">    Recognized if:</span>
+</span><span id="line-1180"><span class="sd">    - It matches a known agent target parent directory (e.g. ~/.claude/skills).</span>
+</span><span id="line-1181"><span class="sd">    - It already contains at least one skill subdirectory (existing skills dir).</span>
+</span><span id="line-1182"><span class="sd">    - It is empty or does not yet exist (fresh target — allow it).</span>
+</span><span id="line-1183"><span class="sd">    """</span>
+</span><span id="line-1184">    <span class="n">resolved</span> <span class="o">=</span> <span class="n">target_path</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 </span><span id="line-1185">
-</span><span id="line-1186">    <span class="c1"># Doesn't exist yet or is empty — safe to create into</span>
-</span><span id="line-1187">    <span class="k">if</span> <span class="ow">not</span> <span class="n">resolved</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+</span><span id="line-1186">    <span class="c1"># Known agent target directories</span>
+</span><span id="line-1187">    <span class="k">if</span> <span class="n">resolved</span> <span class="ow">in</span> <span class="n">_known_target_parents</span><span class="p">():</span>
 </span><span id="line-1188">        <span class="k">return</span> <span class="kc">True</span>
-</span><span id="line-1189">    <span class="k">if</span> <span class="n">resolved</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">resolved</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
-</span><span id="line-1190">        <span class="k">return</span> <span class="kc">True</span>
-</span><span id="line-1191">
-</span><span id="line-1192">    <span class="c1"># Already contains skills — it's a skills directory</span>
-</span><span id="line-1193">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">resolved</span><span class="p">):</span>
+</span><span id="line-1189">
+</span><span id="line-1190">    <span class="c1"># Doesn't exist yet or is empty — safe to create into</span>
+</span><span id="line-1191">    <span class="k">if</span> <span class="ow">not</span> <span class="n">resolved</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+</span><span id="line-1192">        <span class="k">return</span> <span class="kc">True</span>
+</span><span id="line-1193">    <span class="k">if</span> <span class="n">resolved</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">resolved</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
 </span><span id="line-1194">        <span class="k">return</span> <span class="kc">True</span>
 </span><span id="line-1195">
-</span><span id="line-1196">    <span class="k">return</span> <span class="kc">False</span>
-</span><span id="line-1197">
-</span><span id="line-1198">
-</span><span id="line-1199"><span class="k">def</span><span class="w"> </span><span class="nf">link_skills</span><span class="p">(</span>
-</span><span id="line-1200">    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-</span><span id="line-1201">    <span class="o">*</span><span class="p">,</span>
-</span><span id="line-1202">    <span class="n">target</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
-</span><span id="line-1203">    <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-1204">    <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-1205"><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]:</span>
-</span><span id="line-1206"><span class="w">    </span><span class="sd">"""Symlink (or copy) every skill found under ``source`` into ``target``.</span>
-</span><span id="line-1207">
-</span><span id="line-1208"><span class="sd">    ``source`` can be a skills directory directly, a project root (will look</span>
-</span><span id="line-1209"><span class="sd">    for ``.claude/skills/`` or ``{pkg}/data/skills/``), or any directory</span>
-</span><span id="line-1210"><span class="sd">    containing skill subdirectories (each with a ``SKILL.md``).</span>
+</span><span id="line-1196">    <span class="c1"># Already contains skills — it's a skills directory</span>
+</span><span id="line-1197">    <span class="k">if</span> <span class="n">_has_skills</span><span class="p">(</span><span class="n">resolved</span><span class="p">):</span>
+</span><span id="line-1198">        <span class="k">return</span> <span class="kc">True</span>
+</span><span id="line-1199">
+</span><span id="line-1200">    <span class="k">return</span> <span class="kc">False</span>
+</span><span id="line-1201">
+</span><span id="line-1202">
+</span><span id="line-1203"><span class="k">def</span><span class="w"> </span><span class="nf">link_skills</span><span class="p">(</span>
+</span><span id="line-1204">    <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+</span><span id="line-1205">    <span class="o">*</span><span class="p">,</span>
+</span><span id="line-1206">    <span class="n">target</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">""</span><span class="p">,</span>
+</span><span id="line-1207">    <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-1208">    <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-1209"><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]:</span>
+</span><span id="line-1210"><span class="w">    </span><span class="sd">"""Symlink (or copy) every skill found under ``source`` into ``target``.</span>
 </span><span id="line-1211">
-</span><span id="line-1212"><span class="sd">    Each candidate skill is validated before linking. Skills with validation</span>
-</span><span id="line-1213"><span class="sd">    errors are skipped and a warning is emitted.</span>
-</span><span id="line-1214">
-</span><span id="line-1215"><span class="sd">    The ``target`` directory is checked against known agent target directories.</span>
-</span><span id="line-1216"><span class="sd">    If it doesn't match a recognized target, a ``ValueError`` is raised (unless</span>
-</span><span id="line-1217"><span class="sd">    it's empty or already contains skills).</span>
+</span><span id="line-1212"><span class="sd">    ``source`` can be a skills directory directly, a project root (will look</span>
+</span><span id="line-1213"><span class="sd">    for ``.claude/skills/`` or ``{pkg}/data/skills/``), or any directory</span>
+</span><span id="line-1214"><span class="sd">    containing skill subdirectories (each with a ``SKILL.md``).</span>
+</span><span id="line-1215">
+</span><span id="line-1216"><span class="sd">    Each candidate skill is validated before linking. Skills with validation</span>
+</span><span id="line-1217"><span class="sd">    errors are skipped and a warning is emitted.</span>
 </span><span id="line-1218">
-</span><span id="line-1219"><span class="sd">    Returns a dict mapping skill names to their installed paths.</span>
-</span><span id="line-1220">
-</span><span id="line-1221"><span class="sd">    Parameters</span>
-</span><span id="line-1222"><span class="sd">    ----------</span>
-</span><span id="line-1223"><span class="sd">    source : str</span>
-</span><span id="line-1224"><span class="sd">        A skills directory, or a project root containing skills.</span>
-</span><span id="line-1225"><span class="sd">    target : str</span>
-</span><span id="line-1226"><span class="sd">        Destination directory. Defaults to ``~/.claude/skills``.</span>
-</span><span id="line-1227"><span class="sd">    copy : bool</span>
-</span><span id="line-1228"><span class="sd">        If True, copy instead of symlink.</span>
-</span><span id="line-1229"><span class="sd">    force : bool</span>
-</span><span id="line-1230"><span class="sd">        If True, overwrite existing files/links at the destination.</span>
-</span><span id="line-1231"><span class="sd">    """</span>
-</span><span id="line-1232">    <span class="n">source_path</span> <span class="o">=</span> <span class="n">_resolve_skills_source</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
-</span><span id="line-1233">    <span class="k">if</span> <span class="n">target</span><span class="p">:</span>
-</span><span id="line-1234">        <span class="n">target_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-</span><span id="line-1235">    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-1236">        <span class="n">target_path</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span> <span class="o">/</span> <span class="s2">".claude"</span> <span class="o">/</span> <span class="s2">"skills"</span>
-</span><span id="line-1237">
-</span><span id="line-1238">    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_recognized_target</span><span class="p">(</span><span class="n">target_path</span><span class="p">):</span>
-</span><span id="line-1239">        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-</span><span id="line-1240">            <span class="sa">f</span><span class="s2">"Target directory </span><span class="si">{</span><span class="n">target_path</span><span class="si">}</span><span class="s2"> is not a recognized skills "</span>
-</span><span id="line-1241">            <span class="sa">f</span><span class="s2">"target. Known targets: "</span>
-</span><span id="line-1242">            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="nb">sorted</span><span class="p">(</span><span class="n">_known_target_parents</span><span class="p">()))</span><span class="si">}</span><span class="s2">. "</span>
-</span><span id="line-1243">            <span class="sa">f</span><span class="s2">"The target must be a known agent skills directory, an empty "</span>
-</span><span id="line-1244">            <span class="sa">f</span><span class="s2">"directory, or a directory already containing skills."</span>
-</span><span id="line-1245">        <span class="p">)</span>
-</span><span id="line-1246">
-</span><span id="line-1247">    <span class="n">installed</span> <span class="o">=</span> <span class="p">{}</span>
-</span><span id="line-1248">    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">skill_dir</span> <span class="ow">in</span> <span class="n">_iter_skill_dirs</span><span class="p">(</span><span class="n">source_path</span><span class="p">):</span>
-</span><span id="line-1249">        <span class="n">skill</span> <span class="o">=</span> <span class="n">Skill</span><span class="o">.</span><span class="n">from_path</span><span class="p">(</span><span class="n">skill_dir</span><span class="p">)</span>
-</span><span id="line-1250">        <span class="n">issues</span> <span class="o">=</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">)</span>
-</span><span id="line-1251">        <span class="k">if</span> <span class="n">issues</span><span class="p">:</span>
-</span><span id="line-1252">            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-</span><span id="line-1253">                <span class="sa">f</span><span class="s2">"Skipping invalid skill </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> at </span><span class="si">{</span><span class="n">skill_dir</span><span class="si">}</span><span class="s2">: "</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">issues</span><span class="p">),</span>
-</span><span id="line-1254">                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-</span><span id="line-1255">            <span class="p">)</span>
-</span><span id="line-1256">            <span class="k">continue</span>
-</span><span id="line-1257">        <span class="n">dest</span> <span class="o">=</span> <span class="n">target_path</span> <span class="o">/</span> <span class="n">name</span>
-</span><span id="line-1258">        <span class="n">_create_link</span><span class="p">(</span><span class="n">skill_dir</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="n">copy</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
-</span><span id="line-1259">        <span class="n">installed</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">dest</span>
-</span><span id="line-1260">
-</span><span id="line-1261">    <span class="k">return</span> <span class="n">installed</span>
-</span><span id="line-1262">
-</span><span id="line-1263">
-</span><span id="line-1264"><span class="k">def</span><span class="w"> </span><span class="nf">_section_body</span><span class="p">(</span><span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">skill_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-1265"><span class="w">    </span><span class="sd">"""The text :func:`_append_or_create` wrote between a skill's markers, if present."""</span>
-</span><span id="line-1266">    <span class="n">marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;!-- skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;</span><span class="se">\n</span><span class="s2">"</span>
-</span><span id="line-1267">    <span class="n">end_marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">&lt;!-- /skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;"</span>
-</span><span id="line-1268">    <span class="n">start</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span>
-</span><span id="line-1269">    <span class="n">end</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">end_marker</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">marker</span><span class="p">))</span> <span class="k">if</span> <span class="n">start</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span>
-</span><span id="line-1270">    <span class="k">return</span> <span class="n">content</span><span class="p">[</span><span class="n">start</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span> <span class="p">:</span> <span class="n">end</span><span class="p">]</span> <span class="k">if</span> <span class="n">end</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span>
-</span><span id="line-1271">
-</span><span id="line-1272">
-</span><span id="line-1273"><span class="k">def</span><span class="w"> </span><span class="nf">_remove_section</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">skill_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="line-1274"><span class="w">    </span><span class="sd">"""Remove a skill's section from a shared instructions file (Copilot, Gemini).</span>
+</span><span id="line-1219"><span class="sd">    The ``target`` directory is checked against known agent target directories.</span>
+</span><span id="line-1220"><span class="sd">    If it doesn't match a recognized target, a ``ValueError`` is raised (unless</span>
+</span><span id="line-1221"><span class="sd">    it's empty or already contains skills).</span>
+</span><span id="line-1222">
+</span><span id="line-1223"><span class="sd">    Returns a dict mapping skill names to their installed paths.</span>
+</span><span id="line-1224">
+</span><span id="line-1225"><span class="sd">    Parameters</span>
+</span><span id="line-1226"><span class="sd">    ----------</span>
+</span><span id="line-1227"><span class="sd">    source : str</span>
+</span><span id="line-1228"><span class="sd">        A skills directory, or a project root containing skills.</span>
+</span><span id="line-1229"><span class="sd">    target : str</span>
+</span><span id="line-1230"><span class="sd">        Destination directory. Defaults to ``~/.claude/skills``.</span>
+</span><span id="line-1231"><span class="sd">    copy : bool</span>
+</span><span id="line-1232"><span class="sd">        If True, copy instead of symlink.</span>
+</span><span id="line-1233"><span class="sd">    force : bool</span>
+</span><span id="line-1234"><span class="sd">        If True, overwrite existing files/links at the destination.</span>
+</span><span id="line-1235"><span class="sd">    """</span>
+</span><span id="line-1236">    <span class="n">source_path</span> <span class="o">=</span> <span class="n">_resolve_skills_source</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">())</span>
+</span><span id="line-1237">    <span class="k">if</span> <span class="n">target</span><span class="p">:</span>
+</span><span id="line-1238">        <span class="n">target_path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+</span><span id="line-1239">    <span class="k">else</span><span class="p">:</span>
+</span><span id="line-1240">        <span class="n">target_path</span> <span class="o">=</span> <span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span> <span class="o">/</span> <span class="s2">".claude"</span> <span class="o">/</span> <span class="s2">"skills"</span>
+</span><span id="line-1241">
+</span><span id="line-1242">    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_recognized_target</span><span class="p">(</span><span class="n">target_path</span><span class="p">):</span>
+</span><span id="line-1243">        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-1244">            <span class="sa">f</span><span class="s2">"Target directory </span><span class="si">{</span><span class="n">target_path</span><span class="si">}</span><span class="s2"> is not a recognized skills "</span>
+</span><span id="line-1245">            <span class="sa">f</span><span class="s2">"target. Known targets: "</span>
+</span><span id="line-1246">            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="nb">sorted</span><span class="p">(</span><span class="n">_known_target_parents</span><span class="p">()))</span><span class="si">}</span><span class="s2">. "</span>
+</span><span id="line-1247">            <span class="sa">f</span><span class="s2">"The target must be a known agent skills directory, an empty "</span>
+</span><span id="line-1248">            <span class="sa">f</span><span class="s2">"directory, or a directory already containing skills."</span>
+</span><span id="line-1249">        <span class="p">)</span>
+</span><span id="line-1250">
+</span><span id="line-1251">    <span class="n">installed</span> <span class="o">=</span> <span class="p">{}</span>
+</span><span id="line-1252">    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">skill_dir</span> <span class="ow">in</span> <span class="n">_iter_skill_dirs</span><span class="p">(</span><span class="n">source_path</span><span class="p">):</span>
+</span><span id="line-1253">        <span class="n">skill</span><span class="p">,</span> <span class="n">unreadable</span> <span class="o">=</span> <span class="n">_load_skill</span><span class="p">(</span><span class="n">skill_dir</span><span class="p">)</span>
+</span><span id="line-1254">        <span class="n">issues</span> <span class="o">=</span> <span class="p">[</span><span class="n">unreadable</span><span class="p">]</span> <span class="k">if</span> <span class="n">skill</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_validate_skill</span><span class="p">(</span><span class="n">skill</span><span class="p">)</span>
+</span><span id="line-1255">        <span class="k">if</span> <span class="n">issues</span><span class="p">:</span>
+</span><span id="line-1256">            <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+</span><span id="line-1257">                <span class="sa">f</span><span class="s2">"Skipping invalid skill </span><span class="si">{</span><span class="n">name</span><span class="si">!r}</span><span class="s2"> at </span><span class="si">{</span><span class="n">skill_dir</span><span class="si">}</span><span class="s2">: "</span> <span class="o">+</span> <span class="s2">"; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">issues</span><span class="p">),</span>
+</span><span id="line-1258">                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+</span><span id="line-1259">            <span class="p">)</span>
+</span><span id="line-1260">            <span class="k">continue</span>
+</span><span id="line-1261">        <span class="n">dest</span> <span class="o">=</span> <span class="n">target_path</span> <span class="o">/</span> <span class="n">name</span>
+</span><span id="line-1262">        <span class="n">_create_link</span><span class="p">(</span><span class="n">skill_dir</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">copy</span><span class="o">=</span><span class="n">copy</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">,</span> <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">)</span>
+</span><span id="line-1263">        <span class="n">installed</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">dest</span>
+</span><span id="line-1264">
+</span><span id="line-1265">    <span class="k">return</span> <span class="n">installed</span>
+</span><span id="line-1266">
+</span><span id="line-1267">
+</span><span id="line-1268"><span class="k">def</span><span class="w"> </span><span class="nf">_section_body</span><span class="p">(</span><span class="n">content</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">skill_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-1269"><span class="w">    </span><span class="sd">"""The text :func:`_append_or_create` wrote between a skill's markers, if present."""</span>
+</span><span id="line-1270">    <span class="n">marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;!-- skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;</span><span class="se">\n</span><span class="s2">"</span>
+</span><span id="line-1271">    <span class="n">end_marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="se">\n</span><span class="s2">&lt;!-- /skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;"</span>
+</span><span id="line-1272">    <span class="n">start</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span>
+</span><span id="line-1273">    <span class="n">end</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">end_marker</span><span class="p">,</span> <span class="n">start</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">marker</span><span class="p">))</span> <span class="k">if</span> <span class="n">start</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span>
+</span><span id="line-1274">    <span class="k">return</span> <span class="n">content</span><span class="p">[</span><span class="n">start</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span> <span class="p">:</span> <span class="n">end</span><span class="p">]</span> <span class="k">if</span> <span class="n">end</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span>
 </span><span id="line-1275">
-</span><span id="line-1276"><span class="sd">    Returns whether there was a section to remove.</span>
-</span><span id="line-1277"><span class="sd">    """</span>
-</span><span id="line-1278">    <span class="n">marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;!-- skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;"</span>
-</span><span id="line-1279">    <span class="n">end_marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;!-- /skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;"</span>
-</span><span id="line-1280">    <span class="n">content</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span>
-</span><span id="line-1281">    <span class="k">if</span> <span class="n">marker</span> <span class="ow">in</span> <span class="n">content</span> <span class="ow">and</span> <span class="n">end_marker</span> <span class="ow">in</span> <span class="n">content</span><span class="p">:</span>
-</span><span id="line-1282">        <span class="n">start</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span>
-</span><span id="line-1283">        <span class="n">end</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">end_marker</span><span class="p">)</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">end_marker</span><span class="p">)</span>
-</span><span id="line-1284">        <span class="n">content</span> <span class="o">=</span> <span class="n">content</span><span class="p">[:</span><span class="n">start</span><span class="p">]</span> <span class="o">+</span> <span class="n">content</span><span class="p">[</span><span class="n">end</span><span class="p">:]</span>
-</span><span id="line-1285">        <span class="n">content</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="k">if</span> <span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">else</span> <span class="s2">""</span>
-</span><span id="line-1286">        <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
-</span><span id="line-1287">        <span class="k">return</span> <span class="kc">True</span>
-</span><span id="line-1288">    <span class="k">return</span> <span class="kc">False</span>
+</span><span id="line-1276">
+</span><span id="line-1277"><span class="k">def</span><span class="w"> </span><span class="nf">_remove_section</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">skill_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-1278"><span class="w">    </span><span class="sd">"""Remove a skill's section from a shared instructions file (Copilot, Gemini).</span>
+</span><span id="line-1279">
+</span><span id="line-1280"><span class="sd">    Returns whether there was a section to remove.</span>
+</span><span id="line-1281"><span class="sd">    """</span>
+</span><span id="line-1282">    <span class="n">marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;!-- skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;"</span>
+</span><span id="line-1283">    <span class="n">end_marker</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"&lt;!-- /skill:</span><span class="si">{</span><span class="n">skill_name</span><span class="si">}</span><span class="s2"> --&gt;"</span>
+</span><span id="line-1284">    <span class="n">content</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">read_text</span><span class="p">()</span>
+</span><span id="line-1285">    <span class="k">if</span> <span class="n">marker</span> <span class="ow">in</span> <span class="n">content</span> <span class="ow">and</span> <span class="n">end_marker</span> <span class="ow">in</span> <span class="n">content</span><span class="p">:</span>
+</span><span id="line-1286">        <span class="n">start</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">marker</span><span class="p">)</span>
+</span><span id="line-1287">        <span class="n">end</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">end_marker</span><span class="p">)</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">end_marker</span><span class="p">)</span>
+</span><span id="line-1288">        <span class="n">content</span> <span class="o">=</span> <span class="n">content</span><span class="p">[:</span><span class="n">start</span><span class="p">]</span> <span class="o">+</span> <span class="n">content</span><span class="p">[</span><span class="n">end</span><span class="p">:]</span>
+</span><span id="line-1289">        <span class="n">content</span> <span class="o">=</span> <span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span> <span class="k">if</span> <span class="n">content</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span> <span class="k">else</span> <span class="s2">""</span>
+</span><span id="line-1290">        <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">content</span><span class="p">)</span>
+</span><span id="line-1291">        <span class="k">return</span> <span class="kc">True</span>
+</span><span id="line-1292">    <span class="k">return</span> <span class="kc">False</span>
 </span></code></pre></div>
     </div></div>
           </main>
@@ -1488,7 +1492,7 @@
 </footer>
     </div>
     
-    <script src="../../_static/documentation_options.js?v=f98a5df1"></script>
+    <script src="../../_static/documentation_options.js?v=5df2d9e8"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

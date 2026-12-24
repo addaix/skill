@@ -1,4 +1,4 @@
-> built 2026-12-23 15:12 UTC from ff38550 (master) · skill 0.1.46. Details: build_info.json
+> built 2026-12-24 07:05 UTC from e3044af (master) · skill 0.1.47. Details: build_info.json
 
 # index.html.md
 
@@ -156,7 +156,7 @@ this repo follows (real files in `skills/`, relative symlinks in `.claude/skills
 
 ### Where should a package’s skills live?
 
-Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](misc/docs/skill-placement-guide.md). To see what a repository does and move it to another method:
+Four named placement methods (`repo-skills`, the default; `package-data-skills`; `wheel-included-skills`; and the additive `plugin-marketplace`), with their pros and cons for maintainers, users and agents, and the questions that decide between them: [misc/docs/skill-placement-guide.md](). To see what a repository does and move it to another method:
 
 ```bash
 skill placement .                                    # the method in use, and any problem
@@ -164,7 +164,7 @@ skill migrate-placement . --to package-data-skills   # dry run; add --apply to d
 ```
 
 Packages can also install their own GitHub-published skills programmatically via
-[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](skill/install.py),
+[`skill.install_from_github(repo, names, agent='claude-code', pin=None)`](),
 a thin wrapper over the `gh skill` CLI (GitHub CLI 2.90 or later). Pass `pin='v1.2.0'` (a tag or a commit SHA) for a reproducible install that `gh skill update` leaves alone.
 
 `skill` does not try to be an installer for every host: `gh skill` and [`npx skills`](https://github.com/vercel-labs/skills) cover dozens of hosts, with pinning and lockfiles. What they do not do is check a skill: `npx skills add` installs a skill whose `name` is invalid. Run `skill validate` before either.
@@ -203,7 +203,7 @@ Or via entry points in your `pyproject.toml`:
 my-host = "my_package:my_host_target"
 ```
 
-See [Plugin System Documentation](misc/docs/plugin_system.md) for full details on contracts, interfaces, and built-in registrations.
+See [Plugin System Documentation]() for full details on contracts, interfaces, and built-in registrations.
 
 
 # api.html.md
@@ -768,6 +768,8 @@ Parse YAML frontmatter delimited by `---` from markdown content.
 >>> parse_frontmatter("no frontmatter here")
 ({}, 'no frontmatter here')
 ```
+
+Raises `yaml.YAMLError`, and nothing else, for frontmatter that is not a YAML mapping.
 
 * **Return type:**
   [`tuple`](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[`dict`](https://docs.python.org/3/builtins/stdtypes.html#dict), [`str`](https://docs.python.org/3/builtins/stdtypes.html#str)]
@@ -2230,7 +2232,7 @@ Read source metadata for a skill, or empty dict if none.
 
 #### list_info()
 
-Return SkillInfo for all locally stored skills.
+Return SkillInfo for all locally stored skills, skipping any that cannot be read, with a warning.
 
 * **Return type:**
   [`list`](https://docs.python.org/3/builtins/stdtypes.html#list)[[`SkillInfo`](_autosummary/skill.base.html.md#skill.base.SkillInfo)]
@@ -2821,16 +2823,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-23 15:12 UTC** from commit ff38550 on branch master, for **skill 0.1.46** (from pyproject.toml).
+This documentation was built on **2026-12-24 07:05 UTC** from commit e3044af on branch master, for **skill 0.1.47** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.47) is behind the latest release on PyPI (0.1.48): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | ff38550137cdf685188b3a299a657482066ec236 |
+| Commit              | e3044af1f10c7ca6eb6b728d32be623c6541002f |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2841,15 +2845,15 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51365237530                                                                   |
+| Run          | 51532214105                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | ff38550137cdf685188b3a299a657482066ec236 (in the history of the built commit) |
+| Event commit | e3044af1f10c7ca6eb6b728d32be623c6541002f (in the history of the built commit) |
 
 ## Tools
 
 |          |         |
 |----------|---------|
-| epythet  | 0.2.26  |
+| epythet  | 0.2.32  |
 | Sphinx   | 9.1.1   |
 | docutils | 0.22.4  |
 | Python   | 3.12.16 |
@@ -2868,14 +2872,14 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.46, the same as the documented version.
+Latest release: 0.1.48, newer than the documented version (0.1.47).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout ff38550137cdf685188b3a299a657482066ec236
-pip install "epythet==0.2.26"
+git checkout e3044af1f10c7ca6eb6b728d32be623c6541002f
+pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
 

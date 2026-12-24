@@ -33,7 +33,7 @@
 - [skill.util](_autosummary/skill.util.html.md): Pure helpers with zero internal imports.
 - [skill.wheel](_autosummary/skill.wheel.html.md): The wheel-included-skills placement method: a tested build recipe.
 - [For AI agents](ai-agents.html.md): skill ships artifacts for coding agents alongside its code. This page lists
-- [About this build](about-this-build.html.md): This documentation was built on 2026-12-23 15:12 UTC from commit ff38550 on branch master, for skill...
+- [About this build](about-this-build.html.md): This documentation was built on 2026-12-24 07:05 UTC from commit e3044af on branch master, for skill...
 
 ## Optional
 
