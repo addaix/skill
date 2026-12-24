@@ -65,6 +65,11 @@ class SkillConfig:
     ['claude-code']
     >>> c.install_method
     'symlink'
+
+    ``default_agent_targets``, ``default_scope`` (``"project"`` or ``"global"``) and
+    ``install_method`` (``"symlink"`` or ``"copy"``) are what the installers do when they
+    are not told. ``ai_api_key`` and ``search_cache_ttl`` are kept but nothing reads them
+    yet: the AI providers take their keys from the environment, and searches are not cached.
     """
 
     default_agent_targets: list[str] = field(default_factory=lambda: ["claude-code"])

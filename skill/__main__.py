@@ -94,7 +94,7 @@ def install_from_package(
     distribution: str,
     *,
     agent_targets: list[str] | None = None,
-    scope: str = "project",
+    scope: str | None = None,
     copy: bool = False,
     force: bool = False,
     project_dir: str | None = None,
@@ -104,7 +104,7 @@ def install_from_package(
         distribution,
         agent_targets=agent_targets,
         scope=scope,
-        copy=copy,
+        copy=copy or None,  # not asked for: the config's install_method
         force=force,
         project_dir=project_dir,
     )
@@ -139,7 +139,7 @@ def install(
     key: str,
     *,
     agent_targets: list[str] | None = None,
-    scope: str = "project",
+    scope: str | None = None,
     copy: bool = False,
     force: bool = False,
     project_dir: str | None = None,
@@ -149,7 +149,7 @@ def install(
         key,
         agent_targets=agent_targets,
         scope=scope,
-        copy=copy,
+        copy=copy or None,  # not asked for: the config's install_method
         force=force,
         project_dir=project_dir,
     )
@@ -173,7 +173,7 @@ def uninstall(
     key: str,
     *,
     agent_targets: list[str] | None = None,
-    scope: str = "project",
+    scope: str | None = None,
     project_dir: str | None = None,
 ) -> str:
     """Uninstall a skill from agent target directories."""
@@ -246,7 +246,7 @@ def link_skills(
     result = _link_skills(
         source,
         target=target,
-        copy=copy,
+        copy=copy or None,  # not asked for: the config's install_method
         force=force,
     )
     return format_path_dict(result, verb="Linked")
