@@ -12,6 +12,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 
+from skill.bundled import HISTORIES
 from skill.wheel import NEVER_SHIPPED_DIRS, NEVER_SHIPPED_FILES
 
 
@@ -25,6 +26,8 @@ def tree_files(root: Path) -> dict[str, Path]:
         dirs[:] = [d for d in dirs if d not in NEVER_SHIPPED_DIRS]
         for name in names:
             if name in NEVER_SHIPPED_FILES or name.endswith((".pyc", ".pyo")):
+                continue
+            if name in HISTORIES:  # a file in a submodule or a worktree
                 continue
             path = Path(folder, name)
             files[path.relative_to(root).as_posix()] = path

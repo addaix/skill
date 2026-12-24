@@ -429,13 +429,14 @@ def _is_install_of(
             if marker is None:
                 if (dest / LAYER_MARKER).is_file():
                     return False  # a layer's own folder, not a copy: never ours
-                return _is_current(dest, source)
+                return _is_current(dest, source) and not _has_additions(dest, source)
+            packages = (marker.get("package"), _package_of(source))
             same_skill = (
                 marker.get("key") == key
                 if key is not None
                 else marker.get("key") is None
                 and marker.get("name") == name
-                and len({marker.get("package"), _package_of(source)} - {None}) < 2
+                and (None in packages or packages[0] == packages[1])
             )
             return (
                 same_skill
@@ -630,7 +631,6 @@ def _create_link(
     failure leaves the old one in place. ``target`` may never be ``source`` itself.
     """
     name = name or target.name
-    package = _package_of(source)
     if _check_existing(target) != "none":
         if not _is_link(target) and _overlaps(target, source):
             # Reached through a linked folder (``.claude/skills -> ../skills``): the
@@ -647,21 +647,18 @@ def _create_link(
         if not (force or dangling) and not _is_install_of(
             target, source, key=key, name=name
         ):
+            kept = [h for h in HISTORIES if os.path.lexists(target / h)]
             raise FileExistsError(
                 f"Target already exists ({_check_existing(target)}): {target}. "
-                f"Use force=True to overwrite."
+                + (f"It holds a {kept[0]}, which would be lost. " if kept else "")
+                + "Use force=True to overwrite."
             )
-        if package is None and not (force or _is_link(target)):
-            # A checkout may not name the package whose copy this was: it stays that.
-            package = (_read_marker(target) or {}).get("package")
     target.parent.mkdir(parents=True, exist_ok=True)
-    _place(source, target, copy=copy, key=key, name=name, package=package)
+    _place(source, target, copy=copy, key=key, name=name)
     return target
 
 
-def _place(
-    source: Path, target: Path, *, copy: bool, key, name: str, package: str | None
-) -> None:
+def _place(source: Path, target: Path, *, copy: bool, key, name: str) -> None:
     """Build the link or copy beside ``target``, then swap it in (old one kept on failure)."""
     import uuid
 
@@ -670,7 +667,7 @@ def _place(
     try:
         if copy and source.is_dir():
             shutil.copytree(source, fresh, ignore=shutil.ignore_patterns(*HISTORIES))
-            _write_marker(fresh, key=key, name=name, package=package)
+            _write_marker(fresh, key=key, name=name, package=_package_of(source))
         elif copy:
             shutil.copy2(source, fresh)
         else:

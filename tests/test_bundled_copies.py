@@ -3,12 +3,15 @@
 import json
 import os
 import shutil
+import warnings
 
 import pytest
 
 import skill.bundled as bundled
 from skill import install_bundled, install_counts
-from skill.install import _create_link
+from skill.bundled import MARKER
+from skill.install import _create_link, install, uninstall
+from skill.stores import LocalSkillStore
 from skill.tree import files_digest, tree_files
 from skill.wheel import NEVER_SHIPPED_DIRS, NEVER_SHIPPED_FILES
 
@@ -521,6 +524,53 @@ def test_a_copy_is_refreshed_from_the_project_of_its_package(data, home, tmp_pat
     (project / "SKILL.md").write_text("v2")
     update_linked(project, home)
     assert (home / "skills/alpha/SKILL.md").read_text() == "v2"
-    write(data, "v3")  # and from the next wheel again
-    update_bundled(data / "skills/alpha", home)
-    assert (home / "skills/alpha/SKILL.md").read_text() == "v3"
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_uninstall_keeps_a_copy_with_a_history(tmp_path, marked):
+    source = tmp_path / "store/me/alpha"
+    source.mkdir(parents=True)
+    (source / "SKILL.md").write_text("---\nname: alpha\ndescription: d\n---\n")
+    where = {
+        "agent_targets": ["claude-code"],
+        "project_dir": tmp_path / "project",
+        "store": LocalSkillStore(tmp_path / "store"),
+    }
+    where["project_dir"].mkdir()
+    install("me/alpha", copy=True, **where)
+    copy = tmp_path / "project/.claude/skills/alpha"
+    (copy / ".git").mkdir()
+    if not marked:
+        (copy / MARKER).unlink()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        uninstall("me/alpha", **where)
+    assert (copy / ".git").is_dir()
+
+
+def test_a_refusal_names_the_history(data, home):
+    update_linked(data / "skills/alpha", home)
+    (home / "skills/alpha/.git").mkdir()
+    write(data, "v2")
+    with pytest.raises(FileExistsError, match="holds a .git"):
+        _create_link(data / "skills/alpha", home / "skills/alpha", copy=True)
+
+
+def test_a_source_that_is_a_submodule_is_copied_once(home, tmp_path):
+    source = tmp_path / "alpha"
+    source.mkdir()
+    (source / "SKILL.md").write_text("v1")
+    (source / ".git").write_text("gitdir: elsewhere")
+    update_linked(source, home)
+    before = (home / "skills/alpha").stat().st_ino
+    update_linked(source, home)
+    assert (home / "skills/alpha").stat().st_ino == before
+
+
+def test_a_broken_marker_is_somebody_elses(data, home):
+    update_linked(data / "skills/alpha", home)
+    marker = home / "skills/alpha" / MARKER
+    marker.write_text(json.dumps(json.loads(marker.read_text()) | {"package": []}))
+    write(data, "v2")
+    with pytest.raises(FileExistsError):
+        _create_link(data / "skills/alpha", home / "skills/alpha", copy=True)
