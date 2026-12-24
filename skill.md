@@ -1,4 +1,4 @@
-> built 2026-12-24 12:24 UTC from 4ddb3e6 (master) · skill 0.1.49. Details: build_info.json
+> built 2026-12-24 12:34 UTC from d55300c (master) · skill 0.1.50. Details: build_info.json
 
 # index.html.md
 
@@ -2186,7 +2186,8 @@ True
 Search for skills across local index and remote backends.
 
 With `local_only=True`, only searches locally installed skills.
-Otherwise, searches both local and remote, with local results first.
+Otherwise, searches both local and remote, with local results first; those of the
+remote backends are taken in turn.
 
 ```pycon
 >>> isinstance(search('test', local_only=True, max_results=0), list)
@@ -2832,18 +2833,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-24 12:24 UTC** from commit 4ddb3e6 on branch master, for **skill 0.1.49** (from pyproject.toml).
+This documentation was built on **2026-12-24 12:34 UTC** from commit d55300c on branch master, for **skill 0.1.50** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.49) is behind the latest release on PyPI (0.1.50): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.50) is behind the latest release on PyPI (0.1.51): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 4ddb3e6760c4061643e78b591c3db3dee2336ead |
+| Commit              | d55300cdb9a8b1c5a585a4319a2cfd6cd43c51e7 |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2854,9 +2855,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51584056066                                                                   |
+| Run          | 51585845243                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 4ddb3e6760c4061643e78b591c3db3dee2336ead (in the history of the built commit) |
+| Event commit | d55300cdb9a8b1c5a585a4319a2cfd6cd43c51e7 (in the history of the built commit) |
 
 ## Tools
 
@@ -2881,13 +2882,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.50, newer than the documented version (0.1.49).
+Latest release: 0.1.51, newer than the documented version (0.1.50).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 4ddb3e6760c4061643e78b591c3db3dee2336ead
+git checkout d55300cdb9a8b1c5a585a4319a2cfd6cd43c51e7
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

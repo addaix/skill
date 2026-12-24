@@ -140,7 +140,8 @@
 <span class="sig-prename descclassname"><span class="pre">skill.</span></span><span class="sig-name descname"><span class="pre">search</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">query</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_results</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">10</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">local_only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">backends</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/search.html#search"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.search" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.search'">¶</a></dt>
 <dd><p>Search for skills across local index and remote backends.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">local_only=True</span></code>, only searches locally installed skills.
-Otherwise, searches both local and remote, with local results first.</p>
+Otherwise, searches both local and remote, with local results first; those of the
+remote backends are taken in turn.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="nb">isinstance</span><span class="p">(</span><span class="n">search</span><span class="p">(</span><span class="s1">'test'</span><span class="p">,</span> <span class="n">local_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">max_results</span><span class="o">=</span><span class="mi">0</span><span class="p">),</span> <span class="nb">list</span><span class="p">)</span>
 </span><span id="line-2"><span class="go">True</span>
 </span></code></pre></div>
@@ -169,7 +170,7 @@ Otherwise, searches both local and remote, with local results first.</p>
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=1190fe33"></script>
+<script src="../_static/documentation_options.js?v=f2b49961"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

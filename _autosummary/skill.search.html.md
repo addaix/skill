@@ -5,7 +5,8 @@
 Search for skills across local index and remote backends.
 
 With `local_only=True`, only searches locally installed skills.
-Otherwise, searches both local and remote, with local results first.
+Otherwise, searches both local and remote, with local results first; those of the
+remote backends are taken in turn.
 
 ```pycon
 >>> isinstance(search('test', local_only=True, max_results=0), list)
