@@ -104,6 +104,10 @@ paths = install("owner/skill-name", agent_targets=["claude-code", "cursor"])
 paths = install("owner/skill-name", copy=True)
 ```
 
+When `scope` or `copy` is not given, `install` and `uninstall` take `default_scope` and
+`install_method` from the user's `config.toml` (by default the project, as a link). A
+`project_dir` without a `scope` means that project.
+
 CLI:
 ```bash
 skill install owner/skill-name

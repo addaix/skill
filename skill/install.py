@@ -583,7 +583,8 @@ def _how_to_remove(
         state = _rules_file_state(path, skill, target=target, key=key)
         known = state != "foreign"
     if known:
-        return f"Remove it with uninstall({key!r}, agent_targets=[{target_name!r}])"
+        how = f"agent_targets=[{target_name!r}], scope='project'"
+        return f"Remove it with uninstall({key!r}, {how})"
     what = "that section" if target.appends else "it"
     return f"Delete {what} yourself if it is an older copy of this skill"
 
