@@ -90,3 +90,27 @@ def test_a_failing_backend_leaves_the_others(two):
 
 def test_only_the_named_backends_are_asked(two):
     assert {r.source for r in search("x", backends=["second"])} == {"second"}
+
+
+def test_a_result_that_is_local_already_costs_no_place(two, monkeypatch):
+    local = FakeSource("local", keys=["first/skill-0"]).search("x")
+    monkeypatch.setattr(search_module, "_search_local", lambda *a, **k: local)
+    assert [r.canonical_key for r in search("x", max_results=3, backends=["first"])] == [
+        "first/skill-0",
+        "first/skill-1",
+        "first/skill-2",
+    ]
+
+
+def test_the_defaults_count_as_registered_only_when_they_are(backends, monkeypatch):
+    """Another thread that searches meanwhile must not find an empty registry."""
+    seen = []
+    register = backends.register
+
+    def watched(name, item):
+        seen.append(search_module._defaults_registered)
+        return register(name, item)
+
+    monkeypatch.setattr(backends, "register", watched)
+    search_module._ensure_default_backends()
+    assert seen and not any(seen) and search_module._defaults_registered

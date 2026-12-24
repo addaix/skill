@@ -24,7 +24,6 @@ def _ensure_default_backends() -> None:
     global _defaults_registered
     if _defaults_registered:
         return
-    _defaults_registered = True
     backends._load_entry_points()
     if "github" not in backends._items:
         try:
@@ -61,6 +60,7 @@ def _ensure_default_backends() -> None:
             backends.register("skillsdirectory", SkillsDirectorySource())
         except Exception:
             pass  # Requires SKILLSDIRECTORY_API_KEY
+    _defaults_registered = True  # last: another thread may be here at the same time
 
 
 def _search_local(
@@ -97,7 +97,7 @@ def _search_remote(
     """Dispatch search to configured remote backends, each for ``max_results``.
 
     The answers are taken in turn, the first of each backend, then the second of each,
-    so that whoever cuts the list leaves none out for being asked last.
+    so that whoever cuts the list keeps something of each, as far as the limit goes.
     """
     _ensure_default_backends()
     config = load_config()
@@ -137,7 +137,8 @@ def search(
     """Search for skills across local index and remote backends.
 
     With ``local_only=True``, only searches locally installed skills.
-    Otherwise, searches both local and remote, with local results first.
+    Otherwise, searches both local and remote, with local results first; those of the
+    remote backends are taken in turn.
 
     >>> isinstance(search('test', local_only=True, max_results=0), list)
     True
@@ -145,8 +146,7 @@ def search(
     results = _search_local(query, max_results=max_results)
 
     if not local_only and len(results) < max_results:
-        remaining = max_results - len(results)
-        remote = _search_remote(query, backend_names=backends, max_results=remaining)
+        remote = _search_remote(query, backend_names=backends, max_results=max_results)
         # Deduplicate by canonical_key
         seen = {r.canonical_key for r in results}
         for r in remote:
