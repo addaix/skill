@@ -720,6 +720,14 @@ def _setting(config: SkillConfig, name: str) -> str:
     return value
 
 
+def _scope(config: SkillConfig, scope: str | None, *, project_dir) -> str:
+    """The scope asked for: ``scope``, else the project when one is named, else the config's."""
+    if scope is None:
+        named = project_dir is not None
+        return "project" if named else _setting(config, "default_scope")
+    return scope
+
+
 def install(
     key: str,
     *,
@@ -742,7 +750,8 @@ def install(
     agent_targets : list[str] | None
         Agent targets to install into. Defaults to config's ``default_agent_targets``.
     scope : str | None
-        ``'project'`` or ``'global'``. Defaults to config's ``default_scope``.
+        ``'project'`` or ``'global'``. Defaults to ``'project'`` when ``project_dir`` is
+        given, else to config's ``default_scope``.
     copy : bool | None
         Copy (True) or symlink (False). Defaults to config's ``install_method``.
     force : bool
@@ -770,7 +779,7 @@ def install(
 
     config = load_config()
     targets = agent_targets or config.default_agent_targets
-    scope = _setting(config, "default_scope") if scope is None else scope
+    scope = _scope(config, scope, project_dir=project_dir)
     copy = _setting(config, "install_method") == "copy" if copy is None else copy
 
     if scope == "project":
@@ -1027,7 +1036,7 @@ def install_from_package(
     source = find_package_skills(distribution)
     config = load_config()
     targets = agent_targets or config.default_agent_targets
-    scope = _setting(config, "default_scope") if scope is None else scope
+    scope = _scope(config, scope, project_dir=project_dir)
     copy = _setting(config, "install_method") == "copy" if copy is None else copy
     if scope == "project":
         project_dir = Path(project_dir) if project_dir else find_project_root()
@@ -1110,7 +1119,7 @@ def uninstall(
     skill = store[key]
     config = load_config()
     targets = agent_targets or config.default_agent_targets
-    scope = _setting(config, "default_scope") if scope is None else scope
+    scope = _scope(config, scope, project_dir=project_dir)
 
     if scope == "project":
         if project_dir is None:

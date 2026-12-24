@@ -19,6 +19,8 @@ def place(tmp_path, monkeypatch):
     home.mkdir()
     project.mkdir()
     monkeypatch.setattr(install_module.Path, "home", classmethod(lambda cls: home))
+    (project / ".git").mkdir()
+    monkeypatch.chdir(project)
     config = tmp_path / "config.toml"
     monkeypatch.setattr(skill.config, "config_path", lambda: config)
     store = LocalSkillStore(root=tmp_path / "store")
@@ -27,7 +29,8 @@ def place(tmp_path, monkeypatch):
     )
 
     class Place:
-        kw = dict(project_dir=project, store=store)
+        kw = dict(store=store)
+        project_dir = project
         in_home = home / ".claude/skills/greet"
         in_project = project / ".claude/skills/greet"
         source = tmp_path / "store/alice"
@@ -65,15 +68,33 @@ def test_link_skills_and_packages_follow_the_config(place, tmp_path, monkeypatch
     assert not place.in_home.is_symlink()
 
 
-def test_the_command_line_follows_the_config(place, monkeypatch):
+def test_a_named_project_is_the_scope(place):
+    place.write('default_scope = "global"\n')
+    install("alice/greet", project_dir=place.project_dir, **place.kw)
+    assert place.in_project.is_symlink() and not place.in_home.exists()
+    uninstall("alice/greet", project_dir=place.project_dir, **place.kw)
+    assert not place.in_project.is_symlink()
+
+
+@pytest.mark.parametrize(
+    "command, takes",
+    [
+        ("install", {"scope", "copy"}),
+        ("install_from_package", {"scope", "copy"}),
+        ("uninstall", {"scope"}),
+        ("link_skills", {"copy"}),
+    ],
+)
+def test_the_command_line_follows_the_config(monkeypatch, command, takes):
     import skill.__main__ as cli
 
     said = {}
-    monkeypatch.setattr(cli, "_install", lambda key, **kw: said.update(kw) or {})
-    cli.install("alice/greet")
-    assert (said["scope"], said["copy"]) == (None, None)
-    cli.install("alice/greet", scope="project", copy=True)
-    assert (said["scope"], said["copy"]) == ("project", True)
+    monkeypatch.setattr(cli, f"_{command}", lambda what, **kw: said.update(kw) or {})
+    getattr(cli, command)("greet")
+    assert {k: said[k] for k in takes} == dict.fromkeys(takes)
+    told = {k: v for k, v in dict(scope="project", copy=True).items() if k in takes}
+    getattr(cli, command)("greet", **told)
+    assert {k: said[k] for k in takes} == told
 
 
 def test_a_wrong_value_is_told_and_only_where_it_is_used(place):

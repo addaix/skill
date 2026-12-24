@@ -67,8 +67,9 @@ class SkillConfig:
     'symlink'
 
     ``default_agent_targets``, ``default_scope`` (``"project"`` or ``"global"``) and
-    ``install_method`` (``"symlink"`` or ``"copy"``) are what the installers do when they
-    are not told. ``ai_api_key`` and ``search_cache_ttl`` are kept but nothing reads them
+    ``install_method`` (``"symlink"`` or ``"copy"``) are what ``install``,
+    ``install_from_package`` and ``uninstall`` do when they are not told; ``link_skills``
+    follows ``install_method`` only. ``ai_api_key`` and ``search_cache_ttl`` are kept but nothing reads them
     yet: the AI providers take their keys from the environment, and searches are not cached.
     """
 

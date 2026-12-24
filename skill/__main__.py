@@ -99,7 +99,10 @@ def install_from_package(
     force: bool = False,
     project_dir: str | None = None,
 ) -> str:
-    """Install the skills an installed distribution ships (data/skills or _skills) into agent hosts."""
+    """Install the skills an installed distribution ships (data/skills or _skills) into agent hosts.
+
+    --scope is project or global (default: the config's default_scope, else project).
+    Links, or copies with --copy or when the config's install_method is copy."""
     installed = _install_from_package(
         distribution,
         agent_targets=agent_targets,
@@ -144,7 +147,10 @@ def install(
     force: bool = False,
     project_dir: str | None = None,
 ) -> str:
-    """Install a skill into one or more agent target directories."""
+    """Install a skill into one or more agent target directories.
+
+    --scope is project or global (default: the config's default_scope, else project).
+    Links, or copies with --copy or when the config's install_method is copy."""
     result = _install(
         key,
         agent_targets=agent_targets,
@@ -176,7 +182,9 @@ def uninstall(
     scope: str | None = None,
     project_dir: str | None = None,
 ) -> str:
-    """Uninstall a skill from agent target directories."""
+    """Uninstall a skill from agent target directories.
+
+    --scope is project or global (default: the config's default_scope, else project)."""
     result = _uninstall(
         key,
         agent_targets=agent_targets,
@@ -242,7 +250,9 @@ def link_skills(
     copy: bool = False,
     force: bool = False,
 ) -> str:
-    """Link skills from a directory into agent target directories."""
+    """Link skills from a directory into agent target directories.
+
+    Copies with --copy, or when the config's install_method is copy."""
     result = _link_skills(
         source,
         target=target,
