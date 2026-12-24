@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.49] - 2026-12-24
+
+- Closed skills folders are told, and the line of a forgotten colon ([#75](https://github.com/addaix/skill/pull/75))
+
 ## [0.1.48] - 2026-12-24
 
 - Skip a skill that cannot be read, with a message, and go on with the others ([#74](https://github.com/addaix/skill/pull/74))
