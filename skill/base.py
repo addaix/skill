@@ -44,14 +44,19 @@ def parse_frontmatter(content: str) -> tuple[dict, str]:
     >>> parse_frontmatter("no frontmatter here")
     ({}, 'no frontmatter here')
 
-    Raises ``yaml.YAMLError`` for frontmatter that is not a YAML mapping.
+    Raises ``yaml.YAMLError``, and nothing else, for frontmatter that is not a YAML mapping.
     """
     content = content.lstrip()
     parts = split_frontmatter(content)
     if parts is None:
         return {}, content
     yaml_str, body = parts
-    meta = yaml.safe_load(yaml_str) or {}
+    try:
+        meta = yaml.safe_load(yaml_str) or {}
+    except yaml.YAMLError:
+        raise
+    except Exception as error:  # whatever a wrong tag, or no such date, raises
+        raise yaml.YAMLError(f"{type(error).__name__}: {error}") from error
     if not isinstance(meta, dict):
         raise yaml.YAMLError(
             f"frontmatter must be a mapping of keys to values, not {type(meta).__name__}"
@@ -159,14 +164,18 @@ def _meta_from_dict(d: dict) -> SkillMeta:
     >>> _meta_from_dict({'name': 'x', 'description': None, 'metadata': None}).metadata
     {}
     """
+
+    def given(key: str, default):
+        return default if d.get(key) is None else d[key]
+
     return SkillMeta(
-        name=d.get("name") or "",
-        description=d.get("description") or "",
+        name=given("name", ""),
+        description=given("description", ""),
         audience=d.get("audience"),
         license=d.get("license"),
         compatibility=d.get("compatibility"),
-        metadata=d.get("metadata") or {},
-        allowed_tools=d.get("allowed-tools") or [],
+        metadata=given("metadata", {}),
+        allowed_tools=given("allowed-tools", []),
         extra={k: v for k, v in d.items() if k not in KNOWN_FRONTMATTER_KEYS},
     )
 
@@ -249,7 +258,7 @@ class Skill:
         skill_md = path / "SKILL.md"
         if not skill_md.exists():
             raise FileNotFoundError(f"No SKILL.md found in {path}")
-        meta, body = parse_skill_md(skill_md.read_text())
+        meta, body = parse_skill_md(skill_md.read_text(encoding="utf-8"))
         resources = discover_resources(path)
         return cls(meta=meta, body=body, resources=resources, source_path=path)
 
@@ -271,28 +280,45 @@ class Skill:
     def write_to(self, path: Path) -> None:
         """Write this skill to a directory, creating SKILL.md and resource dirs."""
         path.mkdir(parents=True, exist_ok=True)
-        (path / "SKILL.md").write_text(self.to_string())
+        (path / "SKILL.md").write_text(self.to_string(), encoding="utf-8")
         for dirname, files in self.resources.items():
             (path / dirname).mkdir(exist_ok=True)
 
 
-def _load_skill(path: Path) -> tuple[Skill | None, str]:
+def _has_skill_md(folder: Path) -> bool:
+    """Whether ``folder`` holds a SKILL.md, or may: one that may not be looked at counts, so that :func:`_load_skill` says so."""
+    try:
+        (folder / "SKILL.md").stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _load_skill(path: Path, *, only_to_show: bool = False) -> tuple[Skill | None, str]:
     """``(skill, "")`` for a skill directory, or ``(None, why)`` when its SKILL.md cannot be used.
 
     For whoever goes through many skills: one that does not parse is reported, not raised.
+    ``only_to_show`` lets a name, a description or a metadata of the wrong type pass.
 
     >>> import tempfile
     >>> d = Path(tempfile.mkdtemp())
     >>> _ = (d / 'SKILL.md').write_text("---\\nname: x\\ndescription: Use when: asked\\n---\\nbody")
     >>> _load_skill(d)
-    (None, 'Frontmatter is not valid YAML: mapping values are not allowed here')
+    (None, 'Frontmatter is not valid YAML: mapping values are not allowed here (its line 2)')
     """
     try:
         skill = Skill.from_path(path)
     except yaml.YAMLError as error:
-        return None, f"Frontmatter is not valid YAML: {error}".splitlines()[0]
-    except (OSError, ValueError) as error:  # ValueError: not UTF-8, or no such date
+        mark = getattr(error, "problem_mark", None)
+        what = getattr(error, "problem", None) or str(error).partition("\n")[0]
+        where = f" (its line {mark.line + 1})" if mark else ""
+        return None, f"Frontmatter is not valid YAML: {what}{where}"
+    except (OSError, ValueError) as error:  # ValueError: not UTF-8
         return None, f"SKILL.md cannot be read: {error}"
+    if only_to_show:
+        return skill, ""
     for key, kind in (("name", str), ("description", str), ("metadata", dict)):
         if not isinstance(value := getattr(skill.meta, key), kind):
             wanted = "text" if kind is str else "a mapping"

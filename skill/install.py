@@ -13,7 +13,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-from skill.base import Skill, _load_skill
+from skill.base import Skill, _has_skill_md, _load_skill
 from skill.stores import LocalSkillStore
 from skill.translate import translators
 from skill.util import find_project_root
@@ -1144,7 +1144,7 @@ def _iter_skill_dirs(source: Path):
     if not source.is_dir():
         raise NotADirectoryError(f"Not a directory: {source}")
     for child in sorted(source.iterdir()):
-        if child.is_dir() and (child / _SKILL_MARKER).exists():
+        if child.is_dir() and _has_skill_md(child):
             yield child.name, child
 
 

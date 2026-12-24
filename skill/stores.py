@@ -5,7 +5,7 @@ import warnings
 from collections.abc import MutableMapping, Iterator
 from pathlib import Path
 
-from skill.base import Skill, SkillInfo, _load_skill
+from skill.base import Skill, SkillInfo, _has_skill_md, _load_skill
 from skill.config import skills_dir
 from skill.util import ParsedKey
 
@@ -85,7 +85,7 @@ class LocalSkillStore(MutableMapping):
             if not owner_dir.is_dir():
                 continue
             for skill_dir in sorted(owner_dir.iterdir()):
-                if (skill_dir / "SKILL.md").exists():
+                if _has_skill_md(skill_dir):
                     yield f"{owner_dir.name}/{skill_dir.name}"
 
     def __len__(self) -> int:
@@ -101,7 +101,7 @@ class LocalSkillStore(MutableMapping):
         result = []
         for key in self:
             path = self._key_to_path(key)
-            skill, unreadable = _load_skill(path)
+            skill, unreadable = _load_skill(path, only_to_show=True)
             if skill is None:
                 warnings.warn(
                     f"Skipping unreadable skill {key!r} at {path}: {unreadable}",
@@ -113,8 +113,8 @@ class LocalSkillStore(MutableMapping):
             result.append(
                 SkillInfo(
                     canonical_key=key,
-                    name=skill.meta.name,
-                    description=skill.meta.description,
+                    name=str(skill.meta.name),
+                    description=str(skill.meta.description),
                     source=source_meta.get("source", "local"),
                     url=source_meta.get("url"),
                     owner=pk.owner,

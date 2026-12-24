@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from skill.base import Skill, SkillInfo, _load_skill
+from skill.base import Skill, SkillInfo, _has_skill_md, _load_skill
 
 
 @runtime_checkable
@@ -80,7 +80,7 @@ class LocalDirSource:
             if not owner_dir.is_dir():
                 continue
             for skill_dir in sorted(owner_dir.iterdir()):
-                if (skill_dir / "SKILL.md").exists():
+                if _has_skill_md(skill_dir):
                     yield f"{owner_dir.name}/{skill_dir.name}"
 
     def __len__(self) -> int:
@@ -105,7 +105,7 @@ class LocalDirSource:
         results = []
         for key in self:
             path = self.root / key
-            skill, unreadable = _load_skill(path)
+            skill, unreadable = _load_skill(path, only_to_show=True)
             if skill is None:
                 warnings.warn(
                     f"Skipping unreadable skill {key!r} at {path}: {unreadable}",
@@ -118,8 +118,8 @@ class LocalDirSource:
                 results.append(
                     SkillInfo(
                         canonical_key=key,
-                        name=skill.meta.name,
-                        description=skill.meta.description,
+                        name=str(skill.meta.name),
+                        description=str(skill.meta.description),
                         source=self.name,
                         owner=owner,
                     )

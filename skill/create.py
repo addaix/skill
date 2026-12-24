@@ -251,7 +251,7 @@ def validate(path_or_key: str, *, profile: str = "spec") -> list[str]:
             return [f"Missing SKILL.md in {path}"]
         skill, unreadable = _load_skill(path)
         try:
-            parts = split_frontmatter(skill_md.read_text().lstrip())
+            parts = split_frontmatter(skill_md.read_text(encoding="utf-8").lstrip())
         except (OSError, ValueError):  # the reason is in ``unreadable``
             parts = None
         unsafe = check_yaml_safety(parts[0] if parts else "")
@@ -308,10 +308,17 @@ def check_dependencies(
     if store is None:
         store = LocalSkillStore()
 
-    missing = [d for d in deps if d not in store]
-    if missing:
-        return [f"Missing dependencies: {', '.join(missing)}"]
-    return []
+    missing, no_keys = [], []
+    for dep in deps:
+        try:
+            if ParsedKey.from_string(dep) and dep not in store:
+                missing.append(dep)
+        except (AttributeError, TypeError, ValueError):  # a number, a URL...
+            no_keys.append(str(dep))
+    issues = [f"Missing dependencies: {', '.join(missing)}"] if missing else []
+    if no_keys:
+        issues.append(f"Dependencies that are not skill keys: {', '.join(no_keys)}")
+    return issues
 
 
 def _is_valid_name(name: str) -> bool:
