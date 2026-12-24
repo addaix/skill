@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from skill.base import Skill, _has_skill_md, _load_skill
+from skill.bundled import HISTORIES, _has_additions, _package_of
 from skill.overlay import _front_matter_end, mark_pattern, sha256_text, stamp, unstamp
 from skill.stores import LocalSkillStore
 from skill.translate import translators
@@ -371,19 +372,18 @@ def _read_marker(dest: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _write_marker(dest: Path, *, key: str | None, name: str) -> None:
+def _write_marker(
+    dest: Path, *, key: str | None, name: str, package: str | None = None
+) -> None:
     import json
     import stat
 
     # A copy keeps the source's modes: a read-only source gives a read-only folder.
     dest.chmod(dest.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRUSR)
-    (dest / INSTALL_MARKER).write_text(
-        json.dumps(
-            {"key": key, "name": name, "digest": files_digest(tree_files(dest))},
-            indent=2,
-        )
-        + "\n"
-    )
+    marker = {"key": key, "name": name, "digest": files_digest(tree_files(dest))}
+    if package is not None:  # by which skill.bundled knows its own copies
+        marker["package"] = package
+    (dest / INSTALL_MARKER).write_text(json.dumps(marker, indent=2) + "\n")
 
 
 def _is_current(dest: Path, source: Path, *, copy: bool = False) -> bool:
@@ -429,13 +429,20 @@ def _is_install_of(
             if marker is None:
                 if (dest / LAYER_MARKER).is_file():
                     return False  # a layer's own folder, not a copy: never ours
-                return _is_current(dest, source)
+                return _is_current(dest, source) and not _has_additions(dest, source)
+            packages = (marker.get("package"), _package_of(source))
             same_skill = (
                 marker.get("key") == key
                 if key is not None
-                else marker.get("key") is None and marker.get("name") == name
+                else marker.get("key") is None
+                and marker.get("name") == name
+                and (None in packages or packages[0] == packages[1])
             )
-            return same_skill and marker.get("digest") == files_digest(tree_files(dest))
+            return (
+                same_skill
+                and marker.get("digest") == files_digest(tree_files(dest))
+                and not _has_additions(dest, source)
+            )
     except OSError:
         return False
     return False
@@ -640,9 +647,12 @@ def _create_link(
         if not (force or dangling) and not _is_install_of(
             target, source, key=key, name=name
         ):
+            real = not _is_link(target)  # of a link, only the link would go
+            kept = [h for h in HISTORIES if real and os.path.lexists(target / h)]
             raise FileExistsError(
                 f"Target already exists ({_check_existing(target)}): {target}. "
-                f"Use force=True to overwrite."
+                + (f"It holds a {kept[0]}, which would be lost. " if kept else "")
+                + "Use force=True to overwrite."
             )
     target.parent.mkdir(parents=True, exist_ok=True)
     _place(source, target, copy=copy, key=key, name=name)
@@ -657,8 +667,8 @@ def _place(source: Path, target: Path, *, copy: bool, key, name: str) -> None:
     fresh = target.parent / f".{target.name}.skill-new-{tag}"
     try:
         if copy and source.is_dir():
-            shutil.copytree(source, fresh)
-            _write_marker(fresh, key=key, name=name)
+            shutil.copytree(source, fresh, ignore=shutil.ignore_patterns(*HISTORIES))
+            _write_marker(fresh, key=key, name=name, package=_package_of(source))
         elif copy:
             shutil.copy2(source, fresh)
         else:
