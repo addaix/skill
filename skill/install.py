@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from skill.base import Skill, _has_skill_md, _load_skill
-from skill.overlay import mark_pattern, sha256_text, stamp, unstamp
+from skill.overlay import _front_matter_end, mark_pattern, sha256_text, stamp, unstamp
 from skill.stores import LocalSkillStore
 from skill.translate import translators
 from skill.util import ParsedKey, find_project_root
@@ -504,16 +504,19 @@ def _rules_file_state(
 
     ``"none"`` (nothing there, or a link whose target is gone), ``"ours"`` (written by
     :func:`install` for the same ``key`` and not edited since, or without a stamp the
-    very text it would write), ``"edited"`` (ours, changed since) or ``"foreign"``.
+    very text it would write), ``"edited"`` (ours, changed since) or ``"foreign"``
+    (one that cannot be read included).
     """
     if not dest.exists():
         return "none"
-    if not dest.is_file():
+    try:
+        text = dest.read_text(encoding="utf-8", errors="replace")
+    except OSError:  # a folder, or closed to us
         return "foreign"
-    text = dest.read_text(encoding="utf-8", errors="replace")
     origin = _rules_file_origin(key, skill.meta.name)
     line = mark_pattern(RULES_FILE_MARKER).search(text)
-    if line is not None and line.group(0).endswith(f"Do not edit: {origin} -->"):
+    stamped = line is not None and line.start() == _front_matter_end(text)
+    if stamped and line.group(0).endswith(f"Do not edit: {origin} -->"):
         digest, unstamped = unstamp(text, marker=RULES_FILE_MARKER)
         return "ours" if sha256_text(_rules_text(unstamped)) == digest else "edited"
     expected = _translated(skill, target.format)
@@ -531,11 +534,12 @@ def _write_rules_file(
     force: bool,
 ) -> None:
     """Write ``content``, a translated skill, as a rules file of its own at ``dest``,
-    stamped as generated.
+    stamped as generated when it is Markdown (a registered target may write another format).
 
     A file :func:`install` wrote for the same skill, not edited since, is refreshed.
-    Anything else, a link included, raises ``FileExistsError`` unless ``force``; then a
-    link is replaced by the file, never written through. A folder is never replaced.
+    Anything else, a link that leads somewhere included, raises ``FileExistsError`` unless
+    ``force``; then a link is replaced by the file, never written through. A folder is
+    never replaced.
     """
     state = _rules_file_state(dest, skill, target=target, key=key)
     if dest.is_dir() and not _is_link(dest):
@@ -549,27 +553,32 @@ def _write_rules_file(
         raise FileExistsError(
             f"Target already exists and {what}: {dest}. Use force=True to overwrite."
         )
+    text = _rules_text(content)
+    if dest.suffix in (".md", ".mdc"):
+        origin = _rules_file_origin(key, skill.meta.name)
+        text = stamp(text, marker=RULES_FILE_MARKER, source=origin)
+    data = text.encode("utf-8")  # before anything is removed
     if _is_link(dest):
         _remove_tree(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    origin = _rules_file_origin(key, skill.meta.name)
-    dest.write_text(
-        stamp(_rules_text(content), marker=RULES_FILE_MARKER, source=origin),
-        encoding="utf-8",
-    )
+    dest.write_bytes(data)
 
 
 def _how_to_remove(
     path: Path, skill: Skill, *, target_name: str, target: AgentTarget, key: str | None
 ) -> str:
     """How to be rid of the rules file (or section) at ``path``, for a warning."""
-    if (
-        target.appends
-        or _rules_file_state(path, skill, target=target, key=key) != "foreign"
-    ):
-        call = f"uninstall({key or skill.meta.name!r}, agent_targets=[{target_name!r}])"
-        return f"Remove it with {call}"
-    return "Delete it yourself if it is an older copy of this skill"
+    if key is None or (target.appends and path.is_symlink()):
+        known = False  # uninstall takes a key of the store, and edits no file by a link
+    elif target.appends:
+        known = True
+    else:
+        state = _rules_file_state(path, skill, target=target, key=key)
+        known = state != "foreign"
+    if known:
+        return f"Remove it with uninstall({key!r}, agent_targets=[{target_name!r}])"
+    what = "that section" if target.appends else "it"
+    return f"Delete {what} yourself if it is an older copy of this skill"
 
 
 def _legacy_artifacts(
@@ -705,7 +714,8 @@ def install(
     force : bool
         If True, overwrite existing files/links. Without it, whatever this package did
         not install for the same skill, or was edited since, raises ``FileExistsError``,
-        rules files included.
+        rules files included. A skill's section of a shared file (``copilot-instructions``,
+        ``gemini-md``) is always rewritten.
     project_dir : Path | str | None
         Project root. Auto-detected if None.
     store : LocalSkillStore | None

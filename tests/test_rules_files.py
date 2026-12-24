@@ -1,11 +1,14 @@
 """install and uninstall of a skill as a rules file (Cursor, Windsurf, Cline)."""
 
 import hashlib
+import json
+import os
+import sys
 
 import pytest
 
 from skill.base import Skill, SkillMeta
-from skill.install import install, uninstall
+from skill.install import AgentTarget, agent_targets, install, uninstall
 from skill.stores import LocalSkillStore
 from skill.translate import from_mdc, translate, translators
 
@@ -209,3 +212,63 @@ def test_files_installed_by_this_version_stay_known(case):
     )
     install("alice/lint", **kw)
     assert "use ruff" in dest.read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="modes")
+def test_a_file_that_cannot_be_read_does_not_stop_the_other_hosts(case):
+    target, dest, _, kw = case
+    dest.parent.mkdir(parents=True)
+    dest.write_text(MINE)
+    dest.chmod(0)
+    if os.access(dest, os.R_OK):
+        pytest.skip("this user reads everything")
+    hosts = [target.removesuffix("-rules"), "claude-code"]
+    with pytest.warns(UserWarning, match="Delete it yourself"):
+        assert set(install("alice/lint", **{**kw, "agent_targets": hosts})) == set(hosts)
+
+
+def test_only_markdown_is_stamped(case, monkeypatch):
+    """A registered target may write any format."""
+    _, _, _, kw = case
+    monkeypatch.setitem(translators._items, "acme", lambda s: json.dumps({"n": s.meta.name}))
+    acme = AgentTarget(
+        name="acme",
+        project_path="{project}/.acme/{name}.json",
+        format="acme",
+        needs_translation=True,
+    )
+    monkeypatch.setitem(agent_targets._items, "acme", acme)
+    for _ in range(2):  # the same text is known again without a stamp
+        dest = install("alice/lint", **{**kw, "agent_targets": ["acme"]})["acme"]
+        assert json.loads(dest.read_text()) == {"n": "lint"}
+
+
+def test_a_file_that_quotes_the_generated_line_is_not_ours(case):
+    _, dest, _, kw = case
+    install("alice/lint", **kw)
+    quote = next(l for l in dest.read_text(encoding="utf-8").splitlines() if "GENERATED" in l)
+    dest.write_text(MINE + quote + "\n", encoding="utf-8")
+    with pytest.warns(UserWarning, match="not an installation"):
+        assert uninstall("alice/lint", **kw) == {}
+
+
+def test_a_link_stays_when_the_text_cannot_be_written(case, tmp_path, monkeypatch):
+    target, dest, _, kw = case
+    dest.parent.mkdir(parents=True)
+    (tmp_path / "shared.md").write_text(MINE)
+    dest.symlink_to(tmp_path / "shared.md")
+    monkeypatch.setitem(translators._items, FORMATS[target], lambda s: "\ud800")
+    with pytest.raises(UnicodeEncodeError):
+        install("alice/lint", force=True, **kw)
+    assert dest.read_text() == MINE
+
+
+def test_the_advice_about_a_shared_file_behind_a_link(tmp_path):
+    store = LocalSkillStore(root=tmp_path / "store")
+    store["alice/lint"] = lint_skill("Use ruff.")
+    kw = dict(project_dir=tmp_path, store=store)
+    install("alice/lint", agent_targets=["gemini-md"], **kw)
+    (tmp_path / "GEMINI.md").rename(tmp_path / "AGENTS.md")
+    (tmp_path / "GEMINI.md").symlink_to("AGENTS.md")
+    with pytest.warns(UserWarning, match="Delete that section yourself"):
+        install("alice/lint", agent_targets=["gemini"], **kw)
