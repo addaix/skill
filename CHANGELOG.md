@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.50] - 2026-12-24
+
+- Install keeps a rules file it did not write ([#76](https://github.com/addaix/skill/pull/76))
+
 ## [0.1.49] - 2026-12-24
 
 - Closed skills folders are told, and the line of a forgotten colon ([#75](https://github.com/addaix/skill/pull/75))
