@@ -29,7 +29,7 @@ import shutil
 import stat
 import uuid
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 __all__ = ["claude_homes", "install_bundled", "install_counts"]
@@ -41,7 +41,8 @@ AGENTS_SUBDIR = "agents"
 #: what was installed, by which package, and its digest. A later run knows by it a copy of
 #: its own that nobody edited. The same file ``skill.install`` writes; it holds no path.
 MARKER = ".skill-install.json"
-#: Left out when copies are compared: what running or browsing a skill leaves behind.
+#: Left out when copies are compared: what running or browsing a skill leaves behind. (A
+#: ``.git`` in a copy is not that: somebody keeps a history there, see ``_copied_state``.)
 NOISE_FILES = frozenset({".DS_Store", "Thumbs.db", MARKER})
 NOISE_DIRS = frozenset(
     {
@@ -60,6 +61,7 @@ NOISE_DIRS = frozenset(
 #: ``pipx run``): a cache that is emptied one day, and every link into it with it.
 _THROWAWAY = (
     ("archive-v0",),
+    ("environments-v2",),
     ("pipx", ".cache"),
     (".cache", "pipx"),
     ("Caches", "pipx"),
@@ -105,61 +107,78 @@ def _asset_name(src: Path) -> str:
     return src.stem if src.is_file() else src.name
 
 
-def _digest(path: Path) -> str:
-    """One digest over a file, or over a folder's files and their names, noise left out."""
+def _is_link(path: Path) -> bool:
+    """A symlink, or a Windows directory junction (which ``is_symlink`` misses)."""
+    return path.is_symlink() or bool(
+        getattr(os.path, "isjunction", None) and os.path.isjunction(path)
+    )
+
+
+def _digest(path: Path, *, follow: bool = False) -> str:
+    """One digest over a file, or over a folder's files and their names, noise left out.
+
+    ``follow`` reads the folders that a package's own source links to, since a copy of it
+    holds their files; elsewhere such a link counts as an entry and is not entered.
+    """
     if path.is_file():
         return hashlib.sha256(path.read_bytes()).hexdigest()
     files = {}
-    for folder, dirs, names in os.walk(path, followlinks=True):
+    for folder, dirs, names in os.walk(path, followlinks=follow):
         dirs[:] = [d for d in dirs if d not in NOISE_DIRS]
-        for name in names:
+        linked = [] if follow else [d for d in dirs if _is_link(Path(folder, d))]
+        for name in names + linked:
             if name not in NOISE_FILES and not name.endswith((".pyc", ".pyo")):
                 file = Path(folder, name)
-                files[file.relative_to(path).as_posix()] = _digest(file)
+                rel = file.relative_to(path).as_posix()
+                files[rel] = "link" if name in linked else _digest(file)
     lines = "".join(f"{rel}\0{digest}\n" for rel, digest in sorted(files.items()))
-    return hashlib.sha256(lines.encode()).hexdigest()
+    return hashlib.sha256(lines.encode("utf-8", "surrogateescape")).hexdigest()
 
 
 def _is_ours(dest: Path, src: Path) -> bool:
     """``dest`` already is a link to ``src`` (or a faithful copy of it)."""
-    if dest.is_symlink():
-        return (
-            dest.resolve() == src.resolve()
-        )  # (os.readlink can carry a \\?\ prefix on Windows)
+    if _is_link(dest):  # (os.readlink can carry a \\?\ prefix on Windows)
+        return dest.resolve() == src.resolve()
     same_kind = (dest.is_file() and src.is_file()) or (dest.is_dir() and src.is_dir())
-    return same_kind and _digest(dest) == _digest(src)
+    return same_kind and _digest(dest) == _digest(src, follow=True)
 
 
 def _package_of(src: Path) -> str | None:
-    """The import package that ships ``src`` in its ``data`` folder, if one does.
+    """The import package that ships ``src``: the nearest folder above with an
+    ``__init__.py``, by its name; None for a source outside any package.
 
     >>> _package_of(Path("/nowhere/data/skills/demo")) is None
     True
     """
-    data = src.parent.parent
-    shipped = data.name == "data" and (data.parent / "__init__.py").is_file()
-    return data.parent.name if shipped else None
+    found = (p.name for p in src.parents if (p / "__init__.py").is_file())
+    return next(found, None)
 
 
 def _marker_path(dest: Path) -> Path:
     return dest / MARKER if dest.is_dir() else dest.with_name(f".{dest.name}{MARKER}")
 
 
-def _copied_state(dest: Path, src: Path) -> str:
-    """``"ours"`` for a copy this function placed for the same asset and package and nobody
-    edited since, ``"edited"`` for one changed since, else ``""``."""
-    if dest.is_symlink() or not dest.exists():
-        return ""
+def _read_marker(dest: Path) -> dict:
     try:
         marker = json.loads(_marker_path(dest).read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return {}
+    return marker if isinstance(marker, dict) else {}
+
+
+def _copied_state(dest: Path, src: Path) -> str:
+    """``"ours"`` for a copy placed here for the same asset and package and not edited
+    since, ``"edited"`` for one changed since, else ``""``. A source outside any package
+    has nothing to know its copies by."""
+    package = _package_of(src)
+    if package is None or _is_link(dest) or not dest.exists():
         return ""
-    if not isinstance(marker, dict):
-        return ""
+    marker = _read_marker(dest)
     placed = (marker.get("key"), marker.get("name"), marker.get("package"))
-    if placed != (None, _asset_name(src), _package_of(src)):
+    if placed != (None, _asset_name(src), package):
         return ""
-    return "ours" if marker.get("digest") == _digest(dest) else "edited"
+    same = marker.get("digest") == _digest(dest) and not (dest / ".git").exists()
+    return "ours" if same else "edited"
 
 
 def _mark(dest: Path, src: Path) -> None:
@@ -196,7 +215,7 @@ def _belongs_elsewhere(folder: Path, home: Path) -> str:
     installed; ``"checkout"``: a git checkout that does not hold the home, where a real
     folder is somebody's source; ``""``: neither.
     """
-    if not folder.is_symlink():
+    if not _is_link(folder):
         return ""
     real = folder.resolve()
     if any(
@@ -209,24 +228,41 @@ def _belongs_elsewhere(folder: Path, home: Path) -> str:
     return "checkout" if root is not None and root not in inside else ""
 
 
+def _holds(a: Path, b: Path) -> bool:
+    """Whether one of two paths is, or lies in, the other."""
+    a, b = a.resolve(), b.resolve()
+    return a == b or a in b.parents or b in a.parents
+
+
 def _is_dangling(dest: Path) -> bool:
     """``dest`` is a link whose target is gone (say, a removed virtual environment's
     package data): it holds nothing, so replacing it loses nothing."""
     try:
-        return dest.is_symlink() and not dest.exists()
+        return _is_link(dest) and not dest.exists()
     except OSError:  # unreadable: not known to be dangling
         return False
 
 
 def _remove(dest: Path) -> None:
-    if dest.is_symlink() or dest.is_file():
+    """Remove a file, a link (never what it leads to) or a folder, read-only ones too."""
+    if _is_link(dest):
+        try:
+            dest.unlink()
+        except OSError:
+            os.rmdir(dest)  # a junction on Windows
+        return
+    windows = os.name == "nt"  # where a read-only file cannot be removed; elsewhere its
+    if dest.is_file():  # folder decides, and a mode is shared with every hard link
+        if windows:
+            dest.chmod(stat.S_IWRITE)
         dest.unlink()
         return
-    for folder, _, names in os.walk(dest):  # read-only content is removed too
+    for folder, dirs, names in os.walk(dest):
+        dirs[:] = [d for d in dirs if not _is_link(Path(folder, d))]
         os.chmod(folder, stat.S_IRWXU)
-        for file in (Path(folder, name) for name in names):
+        for file in (Path(folder, name) for name in names if windows):
             if not file.is_symlink():
-                os.chmod(file, stat.S_IRUSR | stat.S_IWUSR)
+                file.chmod(stat.S_IWRITE)
     shutil.rmtree(dest)
 
 
@@ -257,7 +293,7 @@ def _place(src: Path, dest: Path, *, link: bool = True) -> str:
         method = _build(src, fresh, link=link)
         if method == "copy" and src.is_dir():
             _mark(fresh, src)
-        replaced = dest.exists() or dest.is_symlink()
+        replaced = dest.exists() or _is_link(dest)
         if replaced:
             os.rename(dest, old)
         try:
@@ -267,24 +303,34 @@ def _place(src: Path, dest: Path, *, link: bool = True) -> str:
                 os.rename(old, dest)
             raise
     except BaseException:
-        if fresh.exists() or fresh.is_symlink():
+        if fresh.exists() or _is_link(fresh):
             _remove(fresh)
         raise
-    if replaced:
-        _remove(old)
+    # In place: what fails from here on is no failure to install.
     if src.is_file():  # its marker stands beside it
-        if method == "copy":
-            _mark(dest, src)
-        else:
-            _marker_path(dest).unlink(missing_ok=True)
+        _tidy(_mark, dest, src) if method == "copy" else _tidy(_unmark, dest)
+    if replaced:
+        _tidy(_remove, old)
     return method
+
+
+def _unmark(dest: Path) -> None:
+    _marker_path(dest).unlink(missing_ok=True)
+
+
+def _tidy(action: Callable, path: Path, *args) -> None:
+    """Do ``action`` on ``path``; a failure is a warning."""
+    try:
+        action(path, *args)
+    except OSError as error:
+        warnings.warn(f"installed, but {path} was left behind: {error}", stacklevel=5)
 
 
 def _found(dest: Path, *, ours: bool) -> str:
     """What is at ``dest`` before anything is placed: ``""`` (nothing), ``"link"`` (a
     symlink, to the source or elsewhere, dangling included), ``"copy"`` (a faithful copy
     of the source) or ``"other"`` (a different file or folder) (addaix/skill#51)."""
-    if dest.is_symlink():
+    if _is_link(dest):
         return "link"
     if not dest.exists():
         return ""
@@ -325,9 +371,9 @@ def install_bundled(
       - ``"install"``: installed now (or would be, under ``dry_run``);
       - ``"conflict"``: something else is at that name; left alone unless ``force``.
         A dangling link at that name (its target gone) is not a conflict: it is replaced.
-        Also what ``force`` does not change: a home whose ``skills`` or ``agents`` is a
-        link into a Python package's own data folder, or into another git checkout where
-        a real file or folder has that name;
+        Also what ``force`` does not change: a folder that holds the package itself, and
+        a home whose ``skills`` or ``agents`` is a link into a Python package's own data
+        folder, or into another git checkout where a real file or folder has that name;
       - ``"error"``: it could not be looked at or placed; ``reason`` says why, a warning
         is given, and the other assets go on.
 
@@ -382,12 +428,26 @@ def install_bundled(
                 )
                 if action == "install" and not dry_run:
                     row["method"] = _place(src, dest, link=link)
+                elif action == "ok" and not dry_run:
+                    _adopt(dest, src)
                 row["action"] = action
-            except OSError as error:
+            except (OSError, RuntimeError, ValueError) as error:  # (a loop of links)
                 row["reason"] = str(error)
                 warnings.warn(f"{name} not installed at {dest}: {error}", stacklevel=2)
             rows.append(row)
     return rows
+
+
+def _adopt(dest: Path, src: Path) -> None:
+    """Mark a faithful copy that has no marker (an earlier version left none), so that it
+    follows the package from now on."""
+    if (
+        not _is_link(dest)
+        and not _marker_path(dest).exists()
+        and not _holds(dest, src)
+        and _package_of(src) is not None
+    ):
+        _tidy(_mark, dest, src)
 
 
 def _verdict(
@@ -395,18 +455,18 @@ def _verdict(
 ) -> tuple[str, str]:
     """``(action, reason)`` for one asset, before anything is placed."""
     if ours:
-        return "ok", "already linked" if dest.is_symlink() else "identical copy"
+        return "ok", "already linked" if _is_link(dest) else "identical copy"
     elsewhere = _belongs_elsewhere(dest.parent, home)
     if elsewhere == "package":
         return "conflict", f"{dest.parent} is a link into a package's own folder"
-    if not (dest.exists() or dest.is_symlink()):
+    if not (dest.exists() or _is_link(dest)):
         return "install", "not present"
+    if not _is_link(dest) and _holds(dest, src):
+        return "conflict", "the package itself is there"
     copied = _copied_state(dest, src)
-    if elsewhere == "checkout" and not dest.is_symlink() and copied != "ours":
-        return (
-            "conflict",
-            f"{dest.parent} is a link into a git checkout that has its own",
-        )
+    if elsewhere == "checkout" and not _is_link(dest) and copied != "ours":
+        where = f"{dest.parent} is a link into a git checkout that has its own"
+        return "conflict", f"{where}; remove that one by hand if it may go"
     if force or copied == "ours" or _is_dangling(dest):
         return "install", "replacing"
     if copied == "edited":
