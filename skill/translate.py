@@ -8,7 +8,9 @@ from collections.abc import Callable
 import yaml
 
 from skill.base import Skill, SkillMeta, parse_frontmatter, _meta_from_dict
+from skill.overlay import unstamp
 from skill.registry import Registry
+from skill.util import RULES_FILE_MARKER
 
 
 # ---------------------------------------------------------------------------
@@ -195,6 +197,7 @@ def from_mdc(content: str) -> Skill:
     >>> from_mdc("---\\nglobs: **/*.py, **/*.ts\\n---\\nx").meta.metadata['cursor.globs']
     '**/*.py, **/*.ts'
     """
+    _, content = unstamp(content, marker=RULES_FILE_MARKER)
     content, globs = _pop_mdc_globs(content)
     raw_meta, body = parse_frontmatter(content)
     if globs is None and "globs" in raw_meta:

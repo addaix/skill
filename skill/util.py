@@ -13,6 +13,10 @@ INSTALL_MARKER = ".skill-install.json"
 #: marker: the folder holds the layer's own source, so it is never an installed copy.
 LAYER_MARKER = ".skill-layer.json"
 
+#: The name in the GENERATED line ``skill.install`` writes into a rules file (Cursor,
+#: Windsurf, Cline), by which it knows its own files again.
+RULES_FILE_MARKER = "skill install"
+
 
 @dataclass(frozen=True)
 class ParsedKey:
