@@ -647,7 +647,8 @@ def _create_link(
         if not (force or dangling) and not _is_install_of(
             target, source, key=key, name=name
         ):
-            kept = [h for h in HISTORIES if os.path.lexists(target / h)]
+            real = not _is_link(target)  # of a link, only the link would go
+            kept = [h for h in HISTORIES if real and os.path.lexists(target / h)]
             raise FileExistsError(
                 f"Target already exists ({_check_existing(target)}): {target}. "
                 + (f"It holds a {kept[0]}, which would be lost. " if kept else "")

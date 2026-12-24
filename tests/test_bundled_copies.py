@@ -556,6 +556,16 @@ def test_a_refusal_names_the_history(data, home):
         _create_link(data / "skills/alpha", home / "skills/alpha", copy=True)
 
 
+def test_a_refusal_to_replace_a_link_names_no_history(data, home, tmp_path):
+    (tmp_path / "checkout/.git").mkdir(parents=True)
+    (home / "skills").mkdir(parents=True)
+    link = home / "skills/alpha"
+    link.symlink_to(tmp_path / "checkout", target_is_directory=True)
+    with pytest.raises(FileExistsError) as refusal:
+        _create_link(data / "skills/alpha", link, copy=True)
+    assert "would be lost" not in str(refusal.value)
+
+
 def test_a_source_that_is_a_submodule_is_copied_once(home, tmp_path):
     source = tmp_path / "alpha"
     source.mkdir()
