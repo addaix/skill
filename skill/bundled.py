@@ -144,14 +144,19 @@ def _is_ours(dest: Path, src: Path) -> bool:
 
 
 def _package_of(src: Path) -> str | None:
-    """The import package that ships ``src``: the nearest folder above with an
-    ``__init__.py``, by its name; None for a source outside any package.
+    """The name of the import package that ships ``src``, None for a source outside any:
+    the outermost of the folders above it that hold an ``__init__.py`` without a gap.
 
     >>> _package_of(Path("/nowhere/data/skills/demo")) is None
     True
     """
-    found = (p.name for p in src.parents if (p / "__init__.py").is_file())
-    return next(found, None)
+    package = None
+    for folder in src.parents:
+        if (folder / "__init__.py").is_file():
+            package = folder.name
+        elif package is not None:
+            break
+    return package
 
 
 def _marker_path(dest: Path) -> Path:
@@ -177,8 +182,9 @@ def _copied_state(dest: Path, src: Path) -> str:
     placed = (marker.get("key"), marker.get("name"), marker.get("package"))
     if placed != (None, _asset_name(src), package):
         return ""
-    same = marker.get("digest") == _digest(dest) and not (dest / ".git").exists()
-    return "ours" if same else "edited"
+    if (dest / ".git").exists() and not (src / ".git").exists():
+        return "edited"
+    return "ours" if marker.get("digest") == _digest(dest) else "edited"
 
 
 def _mark(dest: Path, src: Path) -> None:
@@ -243,6 +249,14 @@ def _is_dangling(dest: Path) -> bool:
         return False
 
 
+def _is_stale(dest: Path, src: Path) -> bool:
+    """``dest`` is a link to the same asset of the same package in a throwaway install."""
+    if not _is_link(dest) or not _is_throwaway(real := dest.resolve()):
+        return False
+    package = _package_of(src)
+    return package is not None and (package, src.name) == (_package_of(real), real.name)
+
+
 def _remove(dest: Path) -> None:
     """Remove a file, a link (never what it leads to) or a folder, read-only ones too."""
     if _is_link(dest):
@@ -299,9 +313,11 @@ def _place(src: Path, dest: Path, *, link: bool = True) -> str:
         try:
             os.rename(fresh, dest)
         except BaseException:
-            if replaced:
-                os.rename(old, dest)
-            raise
+            if not _is_ours(dest, src):  # (another process may have placed it just now)
+                if replaced:
+                    os.rename(old, dest)
+                raise
+            _remove(fresh)
     except BaseException:
         if fresh.exists() or _is_link(fresh):
             _remove(fresh)
@@ -367,7 +383,8 @@ def install_bundled(
       or ``"other"`` (different content), so a caller can say *which* conflict it is;
     - ``action``: one of
 
-      - ``"ok"``: already installed (a link to the source, or an identical copy);
+      - ``"ok"``: already installed (a link to the source, or an identical copy; where a
+        copy is to be placed, a link is replaced by one);
       - ``"install"``: installed now (or would be, under ``dry_run``);
       - ``"conflict"``: something else is at that name; left alone unless ``force``.
         A dangling link at that name (its target gone) is not a conflict: it is replaced.
@@ -424,7 +441,7 @@ def install_bundled(
                 ours = _is_ours(dest, src)
                 row["found"] = _found(dest, ours=ours)
                 action, row["reason"] = _verdict(
-                    src, dest, home=home, ours=ours, force=force
+                    src, dest, home=home, ours=ours, force=force, link=link
                 )
                 if action == "install" and not dry_run:
                     row["method"] = _place(src, dest, link=link)
@@ -441,20 +458,17 @@ def install_bundled(
 def _adopt(dest: Path, src: Path) -> None:
     """Mark a faithful copy that has no marker (an earlier version left none), so that it
     follows the package from now on."""
-    if (
-        not _is_link(dest)
-        and not _marker_path(dest).exists()
-        and not _holds(dest, src)
-        and _package_of(src) is not None
-    ):
+    if _is_link(dest) or _holds(dest, src) or _package_of(src) is None:
+        return
+    if not _marker_path(dest).exists() or _copied_state(dest, src) == "edited":
         _tidy(_mark, dest, src)
 
 
 def _verdict(
-    src: Path, dest: Path, *, home: Path, ours: bool, force: bool
+    src: Path, dest: Path, *, home: Path, ours: bool, force: bool, link: bool
 ) -> tuple[str, str]:
     """``(action, reason)`` for one asset, before anything is placed."""
-    if ours:
+    if ours and (link or not _is_link(dest)):
         return "ok", "already linked" if _is_link(dest) else "identical copy"
     elsewhere = _belongs_elsewhere(dest.parent, home)
     if elsewhere == "package":
@@ -467,7 +481,7 @@ def _verdict(
     if elsewhere == "checkout" and not _is_link(dest) and copied != "ours":
         where = f"{dest.parent} is a link into a git checkout that has its own"
         return "conflict", f"{where}; remove that one by hand if it may go"
-    if force or copied == "ours" or _is_dangling(dest):
+    if force or ours or copied == "ours" or _is_dangling(dest) or _is_stale(dest, src):
         return "install", "replacing"
     if copied == "edited":
         return "conflict", "edited since it was installed"

@@ -206,6 +206,9 @@ def test_both_installers_know_each_others_copies(data, home):
     write(data, "v2")
     _create_link(data / "skills/alpha", copy, copy=True)  # no FileExistsError
     assert (copy / "SKILL.md").read_text() == "v2"
+    write(data, "v3")
+    assert actions(install_bundled(data, homes=[home], only="alpha")) == {"alpha": "install"}
+    assert (copy / "SKILL.md").read_text() == "v3"
 
 
 def test_the_marker_names_no_path(data, home, tmp_path):
@@ -213,3 +216,125 @@ def test_the_marker_names_no_path(data, home, tmp_path):
     for marker in (home / "skills/alpha/.skill-install.json", home / "agents/.scout.md.skill-install.json"):
         assert str(tmp_path) not in marker.read_text()
         assert json.loads(marker.read_text())["package"] == "demo_pkg"
+
+
+@pytest.mark.parametrize("copy", [False, True])
+def test_a_checkout_that_holds_the_package_is_never_replaced(home, copy):
+    """The repository, cloned where its skill would go."""
+    checkout = home / "skills/alpha"
+    data = package(checkout, "alpha_pkg")
+    (checkout / "work.txt").write_text("not committed")
+    rows = install_bundled(data, homes=[home], force=True, copy=copy, only="alpha")
+    assert actions(rows) == {"alpha": "conflict"}
+    assert (checkout / "work.txt").read_text() == "not committed"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="modes")
+def test_an_update_leaves_the_mode_of_a_hard_linked_file(data, home, tmp_path):
+    tool = tmp_path / "cache-tool"
+    tool.write_text("#!/bin/sh")
+    tool.chmod(0o755)
+    install_bundled(data, homes=[home], copy=True)
+    (home / "skills/alpha/.venv").mkdir()
+    os.link(tool, home / "skills/alpha/.venv/tool")
+    write(data, "v2")
+    assert actions(install_bundled(data, homes=[home], copy=True))["alpha"] == "install"
+    assert tool.stat().st_mode & 0o777 == 0o755
+
+
+def test_links_in_a_users_folder_are_not_followed(data, home):
+    mine = home / "skills/alpha"
+    mine.mkdir(parents=True)
+    for name in ("a", "b"):
+        (mine / name).symlink_to(".", target_is_directory=True)
+    assert actions(install_bundled(data, homes=[home]))["alpha"] == "conflict"
+
+
+def test_a_linked_folder_of_the_package_is_copied_once(data, home, tmp_path):
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "shared/notes.md").write_text("notes")
+    (data / "skills/alpha/shared").symlink_to(tmp_path / "shared", target_is_directory=True)
+    install_bundled(data, homes=[home], copy=True)
+    assert (home / "skills/alpha/shared/notes.md").is_file()
+    assert actions(install_bundled(data, homes=[home], copy=True))["alpha"] == "ok"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a loop of links")
+def test_a_loop_of_links_does_not_stop_the_others(data, home):
+    (home / "skills").mkdir(parents=True)
+    (home / "skills/alpha").symlink_to(home / "skills/alpha")
+    rows = install_bundled(data, homes=[home])
+    assert actions(rows)["scout"] == "install"
+
+
+def test_copies_of_sources_outside_a_package_are_not_confused(home, tmp_path):
+    for name in ("a", "b"):
+        (tmp_path / name / "skills/alpha").mkdir(parents=True)
+        (tmp_path / name / "skills/alpha/SKILL.md").write_text(name)
+        rows = install_bundled(tmp_path / name, homes=[home], copy=True)
+    assert actions(rows) == {"alpha": "conflict"}
+    assert (home / "skills/alpha/SKILL.md").read_text() == "a"
+
+
+def test_an_identical_copy_without_a_marker_follows_from_now_on(data, home):
+    shutil.copytree(data / "skills/alpha", home / "skills/alpha")
+    (home / "agents").mkdir()
+    shutil.copy(data / "agents/scout.md", home / "agents/scout.md")
+    install_bundled(data, homes=[home], dry_run=True)
+    assert not (home / "skills/alpha" / bundled.MARKER).exists()
+    assert set(actions(install_bundled(data, homes=[home])).values()) == {"ok"}
+    write(data, "v2")
+    assert set(actions(install_bundled(data, homes=[home])).values()) == {"install"}
+
+
+def test_what_cannot_be_cleaned_up_is_a_warning(data, home, monkeypatch):
+    install_bundled(data, homes=[home], copy=True)
+    write(data, "v2")
+
+    def busy(*_, **__):
+        raise PermissionError("in use")
+
+    monkeypatch.setattr(shutil, "rmtree", busy)
+    with pytest.warns(UserWarning, match="left behind"):
+        rows = install_bundled(data, homes=[home], copy=True, only="alpha")
+    assert actions(rows) == {"alpha": "install"}
+    assert (home / "skills/alpha/SKILL.md").read_text() == "v2"
+
+
+def test_a_history_kept_in_a_copy_is_an_edit(data, home):
+    install_bundled(data, homes=[home], copy=True, only="alpha")
+    (home / "skills/alpha/.git").mkdir()
+    write(data, "v2")
+    rows = install_bundled(data, homes=[home], copy=True, only="alpha")
+    assert rows[0]["reason"] == "edited since it was installed"
+
+
+def test_links_into_a_throwaway_install_give_way(home, tmp_path):
+    old = package(tmp_path / "archive-v0/one")
+    (home / "skills").mkdir(parents=True)
+    (home / "skills/alpha").symlink_to(old / "skills/alpha", target_is_directory=True)
+    new = package(tmp_path / "archive-v0/two", text="v2")
+    for source, text in ((old, "v1"), (new, "v2")):
+        rows = install_bundled(source, homes=[home], only="alpha")
+        assert (rows[0]["action"], rows[0]["method"]) == ("install", "copy")
+        assert (home / "skills/alpha/SKILL.md").read_text() == text
+
+
+def test_a_package_with_a_data_module_is_known_by_its_own_name(data):
+    (data / "__init__.py").write_text("")
+    assert bundled._package_of(data / "skills/alpha") == "demo_pkg"
+
+
+def test_another_process_that_was_faster_is_no_failure(data, home, monkeypatch):
+    rename = os.rename
+
+    def late(a, b):
+        if ".skill-new-" in str(a) and not os.path.lexists(b):
+            shutil.copytree(data / "skills/alpha", b)
+            raise OSError("Directory not empty")
+        rename(a, b)
+
+    monkeypatch.setattr(os, "rename", late)
+    rows = install_bundled(data, homes=[home], copy=True, only="alpha")
+    assert actions(rows) == {"alpha": "install"}
+    assert leftovers(home) == []

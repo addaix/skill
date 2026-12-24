@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from skill.base import Skill, _has_skill_md, _load_skill
+from skill.bundled import _package_of
 from skill.overlay import _front_matter_end, mark_pattern, sha256_text, stamp, unstamp
 from skill.stores import LocalSkillStore
 from skill.translate import translators
@@ -371,19 +372,18 @@ def _read_marker(dest: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _write_marker(dest: Path, *, key: str | None, name: str) -> None:
+def _write_marker(
+    dest: Path, *, key: str | None, name: str, package: str | None = None
+) -> None:
     import json
     import stat
 
     # A copy keeps the source's modes: a read-only source gives a read-only folder.
     dest.chmod(dest.stat().st_mode | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRUSR)
-    (dest / INSTALL_MARKER).write_text(
-        json.dumps(
-            {"key": key, "name": name, "digest": files_digest(tree_files(dest))},
-            indent=2,
-        )
-        + "\n"
-    )
+    marker = {"key": key, "name": name, "digest": files_digest(tree_files(dest))}
+    if package is not None:  # by which skill.bundled knows its own copies
+        marker["package"] = package
+    (dest / INSTALL_MARKER).write_text(json.dumps(marker, indent=2) + "\n")
 
 
 def _is_current(dest: Path, source: Path, *, copy: bool = False) -> bool:
@@ -658,7 +658,7 @@ def _place(source: Path, target: Path, *, copy: bool, key, name: str) -> None:
     try:
         if copy and source.is_dir():
             shutil.copytree(source, fresh)
-            _write_marker(fresh, key=key, name=name)
+            _write_marker(fresh, key=key, name=name, package=_package_of(source))
         elif copy:
             shutil.copy2(source, fresh)
         else:
