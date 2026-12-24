@@ -3,9 +3,13 @@
 from collections.abc import Callable
 from pathlib import Path
 
-import yaml
-
-from skill.base import Skill, SkillMeta, parse_frontmatter
+from skill.base import (
+    Skill,
+    SkillMeta,
+    _has_skill_md,
+    _load_skill,
+    parse_frontmatter,
+)
 from skill.stores import LocalSkillStore
 from skill.util import ParsedKey
 from skill.base import split_frontmatter
@@ -249,23 +253,25 @@ def validate(path_or_key: str, *, profile: str = "spec") -> list[str]:
     path = Path(path_or_key)
     if path.is_dir():
         skill_md = path / "SKILL.md"
-        if not skill_md.exists():
+        if not _has_skill_md(path):
             return [f"Missing SKILL.md in {path}"]
-        raw = skill_md.read_text().lstrip()
-        parts = split_frontmatter(raw)
-        fm = parts[0] if parts else ""
-        unsafe = check_yaml_safety(fm)
+        skill, unreadable = _load_skill(path)
         try:
-            skill = Skill.from_path(path)
-        except yaml.YAMLError as e:  # often the very thing check_yaml_safety names
-            return unsafe + [f"Frontmatter is not valid YAML: {e}".splitlines()[0]]
+            parts = split_frontmatter(skill_md.read_text(encoding="utf-8").lstrip())
+        except (OSError, ValueError):  # the reason is in ``unreadable``
+            parts = None
+        unsafe = check_yaml_safety(parts[0] if parts else "")
+        if skill is None:  # often the very thing check_yaml_safety names
+            return unsafe + [unreadable]
         return _validate_skill(skill, profile=profile) + unsafe
     else:
         store = LocalSkillStore()
-        try:
-            skill = store[path_or_key]
-        except KeyError:
+        path = store._key_to_path(path_or_key)
+        if not _has_skill_md(path):
             return [f"Not a valid path or skill key: {path_or_key}"]
+        skill, unreadable = _load_skill(path)
+        if skill is None:
+            return [unreadable]
 
     return _validate_skill(skill, profile=profile)
 
@@ -310,10 +316,19 @@ def check_dependencies(
     if store is None:
         store = LocalSkillStore()
 
-    missing = [d for d in deps if d not in store]
-    if missing:
-        return [f"Missing dependencies: {', '.join(missing)}"]
-    return []
+    missing, no_keys = [], []
+    for dep in deps:
+        try:
+            if ParsedKey.from_string(dep) and dep not in store:
+                missing.append(dep)
+        except OSError:  # in a folder that may not be opened, or no name of a file
+            missing.append(dep)
+        except (AttributeError, TypeError, ValueError):  # a number, a URL...
+            no_keys.append(str(dep))
+    issues = [f"Missing dependencies: {', '.join(missing)}"] if missing else []
+    if no_keys:
+        issues.append(f"Dependencies that are not skill keys: {', '.join(no_keys)}")
+    return issues
 
 
 def _is_valid_name(name: str) -> bool:

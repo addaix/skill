@@ -13,7 +13,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-from skill.base import Skill
+from skill.base import Skill, _has_skill_md, _load_skill
 from skill.stores import LocalSkillStore
 from skill.translate import translators
 from skill.util import find_project_root
@@ -870,8 +870,8 @@ def install_from_package(
             )
     installed: dict[str, dict[str, Path]] = {}
     for name, skill_dir in _iter_skill_dirs(source):
-        skill = Skill.from_path(skill_dir)
-        issues = _validate_skill(skill)
+        skill, unreadable = _load_skill(skill_dir)
+        issues = [unreadable] if skill is None else _validate_skill(skill)
         if issues:
             warnings.warn(
                 f"Skipping invalid skill {name!r} at {skill_dir}: " + "; ".join(issues),
@@ -1090,10 +1090,14 @@ def _has_skills(directory: Path) -> bool:
     """Return True if ``directory`` contains at least one skill subdirectory."""
     if not directory.is_dir():
         return False
-    return any(
-        child.is_dir() and (child / _SKILL_MARKER).exists()
-        for child in directory.iterdir()
-    )
+
+    def is_skill(child: Path) -> bool:
+        try:
+            return child.is_dir() and (child / _SKILL_MARKER).exists()
+        except OSError:  # it may not be looked at: no sign of a skill
+            return False
+
+    return any(map(is_skill, directory.iterdir()))
 
 
 def _resolve_skills_source(source: Path) -> Path:
@@ -1144,7 +1148,7 @@ def _iter_skill_dirs(source: Path):
     if not source.is_dir():
         raise NotADirectoryError(f"Not a directory: {source}")
     for child in sorted(source.iterdir()):
-        if child.is_dir() and (child / _SKILL_MARKER).exists():
+        if child.is_dir() and _has_skill_md(child):
             yield child.name, child
 
 
@@ -1246,8 +1250,8 @@ def link_skills(
 
     installed = {}
     for name, skill_dir in _iter_skill_dirs(source_path):
-        skill = Skill.from_path(skill_dir)
-        issues = _validate_skill(skill)
+        skill, unreadable = _load_skill(skill_dir)
+        issues = [unreadable] if skill is None else _validate_skill(skill)
         if issues:
             warnings.warn(
                 f"Skipping invalid skill {name!r} at {skill_dir}: " + "; ".join(issues),

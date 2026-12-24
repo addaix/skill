@@ -1,5 +1,7 @@
 """Core data model and SKILL.md parsing."""
 
+import warnings
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,13 +45,24 @@ def parse_frontmatter(content: str) -> tuple[dict, str]:
     '# Hello'
     >>> parse_frontmatter("no frontmatter here")
     ({}, 'no frontmatter here')
+
+    Raises ``yaml.YAMLError``, and nothing else, for frontmatter that is not a YAML mapping.
     """
     content = content.lstrip()
     parts = split_frontmatter(content)
     if parts is None:
         return {}, content
     yaml_str, body = parts
-    meta = yaml.safe_load(yaml_str) or {}
+    try:
+        meta = yaml.safe_load(yaml_str) or {}
+    except yaml.YAMLError:
+        raise
+    except Exception as error:  # whatever a wrong tag, or no such date, raises
+        raise yaml.YAMLError(f"{type(error).__name__}: {error}") from error
+    if not isinstance(meta, dict):
+        raise yaml.YAMLError(
+            f"frontmatter must be a mapping of keys to values, not {type(meta).__name__}"
+        )
     return meta, body
 
 
@@ -147,15 +160,24 @@ def _meta_from_dict(d: dict) -> SkillMeta:
 
     >>> _meta_from_dict({'name': 'x', 'description': 'y', 'coact': {'a': 1}}).extra
     {'coact': {'a': 1}}
+
+    A key left empty (``metadata:`` with nothing after it) reads as its default:
+
+    >>> _meta_from_dict({'name': 'x', 'description': None, 'metadata': None}).metadata
+    {}
     """
+
+    def given(key: str, default):
+        return default if d.get(key) is None else d[key]
+
     return SkillMeta(
-        name=d.get("name", ""),
-        description=d.get("description", ""),
+        name=given("name", ""),
+        description=given("description", ""),
         audience=d.get("audience"),
         license=d.get("license"),
         compatibility=d.get("compatibility"),
-        metadata=d.get("metadata", {}),
-        allowed_tools=d.get("allowed-tools", []),
+        metadata=given("metadata", {}),
+        allowed_tools=given("allowed-tools", []),
         extra={k: v for k, v in d.items() if k not in KNOWN_FRONTMATTER_KEYS},
     )
 
@@ -238,7 +260,7 @@ class Skill:
         skill_md = path / "SKILL.md"
         if not skill_md.exists():
             raise FileNotFoundError(f"No SKILL.md found in {path}")
-        meta, body = parse_skill_md(skill_md.read_text())
+        meta, body = parse_skill_md(skill_md.read_text(encoding="utf-8"))
         resources = discover_resources(path)
         return cls(meta=meta, body=body, resources=resources, source_path=path)
 
@@ -260,9 +282,83 @@ class Skill:
     def write_to(self, path: Path) -> None:
         """Write this skill to a directory, creating SKILL.md and resource dirs."""
         path.mkdir(parents=True, exist_ok=True)
-        (path / "SKILL.md").write_text(self.to_string())
+        (path / "SKILL.md").write_text(self.to_string(), encoding="utf-8")
         for dirname, files in self.resources.items():
             (path / dirname).mkdir(exist_ok=True)
+
+
+def _has_skill_md(folder: Path) -> bool:
+    """Whether ``folder`` holds a SKILL.md, or may: one that may not be looked at counts, so that :func:`_load_skill` says so."""
+    try:
+        (folder / "SKILL.md").stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except OSError:
+        return True
+    return True
+
+
+def _skill_keys(root: Path) -> Iterator[str]:
+    """``owner/name`` of each skill folder under ``root``, in order; an owner's folder that may not be listed is skipped with a warning."""
+    if not root.exists():
+        return
+    for owner_dir in sorted(root.iterdir()):
+        if not owner_dir.is_dir():
+            continue
+        try:
+            skill_dirs = sorted(owner_dir.iterdir())
+        except OSError as error:
+            warnings.warn(
+                f"Skipping unreadable folder {owner_dir}: {error}", stacklevel=2
+            )
+            continue
+        for skill_dir in skill_dirs:
+            if _has_skill_md(skill_dir):
+                yield f"{owner_dir.name}/{skill_dir.name}"
+
+
+def _where(error: yaml.YAMLError, path: Path) -> str:
+    """`` (line N)``, the line of SKILL.md an error is about, or nothing when it names none."""
+    mark = getattr(error, "problem_mark", None)
+    if "end of stream" in str(
+        getattr(error, "problem", "")
+    ):  # an open quote: where it opens
+        mark = getattr(error, "context_mark", None) or mark
+    if mark is None:
+        return ""
+    text = (path / "SKILL.md").read_text(encoding="utf-8")
+    opening = (
+        text[: len(text) - len(text.lstrip())].count("\n") + 1
+    )  # up to the ``---``
+    return f" (line {opening + mark.line + 1})"
+
+
+def _load_skill(path: Path, *, only_to_show: bool = False) -> tuple[Skill | None, str]:
+    """``(skill, "")`` for a skill directory, or ``(None, why)`` when its SKILL.md cannot be used.
+
+    For whoever goes through many skills: one that does not parse is reported, not raised.
+    ``only_to_show`` lets a name, a description or a metadata of the wrong type pass.
+
+    >>> import tempfile
+    >>> d = Path(tempfile.mkdtemp())
+    >>> _ = (d / 'SKILL.md').write_text("---\\nname: x\\ndescription: Use when: asked\\n---\\nbody")
+    >>> _load_skill(d)
+    (None, 'Frontmatter is not valid YAML: mapping values are not allowed here (line 3)')
+    """
+    try:
+        skill = Skill.from_path(path)
+    except yaml.YAMLError as error:
+        what = getattr(error, "problem", None) or str(error).partition("\n")[0]
+        return None, f"Frontmatter is not valid YAML: {what}{_where(error, path)}"
+    except (OSError, ValueError) as error:  # ValueError: not UTF-8
+        return None, f"SKILL.md cannot be read: {error}"
+    if only_to_show:
+        return skill, ""
+    for key, kind in (("name", str), ("description", str), ("metadata", dict)):
+        if not isinstance(value := getattr(skill.meta, key), kind):
+            wanted = "text" if kind is str else "a mapping"
+            return None, f"{key!r} must be {wanted}, not {type(value).__name__}"
+    return skill, ""
 
 
 @dataclass

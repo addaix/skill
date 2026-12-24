@@ -1,10 +1,11 @@
 """Storage layer: LocalSkillStore and SourcedSkillStore via dol."""
 
 import json
+import warnings
 from collections.abc import MutableMapping, Iterator
 from pathlib import Path
 
-from skill.base import Skill, SkillInfo
+from skill.base import Skill, SkillInfo, _load_skill, _skill_keys
 from skill.config import skills_dir
 from skill.util import ParsedKey
 
@@ -78,14 +79,7 @@ class LocalSkillStore(MutableMapping):
             owner_dir.rmdir()
 
     def __iter__(self) -> Iterator[str]:
-        if not self.root.exists():
-            return
-        for owner_dir in sorted(self.root.iterdir()):
-            if not owner_dir.is_dir():
-                continue
-            for skill_dir in sorted(owner_dir.iterdir()):
-                if (skill_dir / "SKILL.md").exists():
-                    yield f"{owner_dir.name}/{skill_dir.name}"
+        return _skill_keys(self.root)
 
     def __len__(self) -> int:
         return sum(1 for _ in self)
@@ -96,17 +90,24 @@ class LocalSkillStore(MutableMapping):
         return (self._key_to_path(key) / "SKILL.md").exists()
 
     def list_info(self) -> list[SkillInfo]:
-        """Return SkillInfo for all locally stored skills."""
+        """Return SkillInfo for all locally stored skills, skipping any that cannot be read, with a warning."""
         result = []
         for key in self:
-            skill = self[key]
+            path = self._key_to_path(key)
+            skill, unreadable = _load_skill(path, only_to_show=True)
+            if skill is None:
+                warnings.warn(
+                    f"Skipping unreadable skill {key!r} at {path}: {unreadable}",
+                    stacklevel=2,
+                )
+                continue
             pk = ParsedKey.from_string(key)
             source_meta = self.get_source_meta(key)
             result.append(
                 SkillInfo(
                     canonical_key=key,
-                    name=skill.meta.name,
-                    description=skill.meta.description,
+                    name=str(skill.meta.name),
+                    description=str(skill.meta.description),
                     source=source_meta.get("source", "local"),
                     url=source_meta.get("url"),
                     owner=pk.owner,
