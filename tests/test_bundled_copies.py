@@ -44,7 +44,11 @@ def actions(rows):
 
 
 def leftovers(home):
-    return [p.name for p in home.rglob("*") if ".skill-new-" in p.name or ".skill-old-" in p.name]
+    return [
+        p.name
+        for p in home.rglob("*")
+        if ".skill-new-" in p.name or ".skill-old-" in p.name
+    ]
 
 
 def test_a_copy_follows_the_package(data, home):
@@ -56,7 +60,9 @@ def test_a_copy_follows_the_package(data, home):
     }
     assert (home / "skills/alpha/SKILL.md").read_text() == "v2"
     assert (home / "agents/scout.md").read_text() == "v2"
-    assert set(actions(install_bundled(data, homes=[home], copy=True)).values()) == {"ok"}
+    assert set(actions(install_bundled(data, homes=[home], copy=True)).values()) == {
+        "ok"
+    }
     assert leftovers(home) == []
 
 
@@ -133,7 +139,11 @@ def test_nothing_is_put_into_another_package(data, home, tmp_path, force):
     (data / "skills/beta").mkdir()
     (data / "skills/beta/SKILL.md").write_text("beta")
     rows = install_bundled(data, homes=[home], force=force)
-    assert actions(rows) == {"alpha": "conflict", "beta": "conflict", "scout": "install"}
+    assert actions(rows) == {
+        "alpha": "conflict",
+        "beta": "conflict",
+        "scout": "install",
+    }
     assert (old / "skills/alpha/SKILL.md").read_text() == "old"
     assert os.listdir(old / "skills") == ["alpha"]
 
@@ -185,13 +195,25 @@ def test_a_folder_without_a_skill_file_is_no_skill(data, home):
 
 @pytest.mark.skipif(os.name == "nt", reason="modes")
 def test_a_read_only_package_is_copied_and_updated(data, home):
-    for path in (data / "skills/alpha/SKILL.md", data / "skills/alpha/scripts", data / "skills/alpha"):
+    for path in (
+        data / "skills/alpha/SKILL.md",
+        data / "skills/alpha/scripts",
+        data / "skills/alpha",
+    ):
         path.chmod(path.stat().st_mode & ~0o222)
-    assert set(actions(install_bundled(data, homes=[home], copy=True)).values()) == {"install"}
-    for path in (data / "skills/alpha", data / "skills/alpha/scripts", data / "skills/alpha/SKILL.md"):
+    assert set(actions(install_bundled(data, homes=[home], copy=True)).values()) == {
+        "install"
+    }
+    for path in (
+        data / "skills/alpha",
+        data / "skills/alpha/scripts",
+        data / "skills/alpha/SKILL.md",
+    ):
         path.chmod(0o755)
     write(data, "v2")
-    assert set(actions(install_bundled(data, homes=[home], copy=True)).values()) == {"install"}
+    assert set(actions(install_bundled(data, homes=[home], copy=True)).values()) == {
+        "install"
+    }
     assert leftovers(home) == []
 
 
@@ -207,13 +229,18 @@ def test_both_installers_know_each_others_copies(data, home):
     _create_link(data / "skills/alpha", copy, copy=True)  # no FileExistsError
     assert (copy / "SKILL.md").read_text() == "v2"
     write(data, "v3")
-    assert actions(install_bundled(data, homes=[home], only="alpha")) == {"alpha": "install"}
+    assert actions(install_bundled(data, homes=[home], only="alpha")) == {
+        "alpha": "install"
+    }
     assert (copy / "SKILL.md").read_text() == "v3"
 
 
 def test_the_marker_names_no_path(data, home, tmp_path):
     install_bundled(data, homes=[home], copy=True)
-    for marker in (home / "skills/alpha/.skill-install.json", home / "agents/.scout.md.skill-install.json"):
+    for marker in (
+        home / "skills/alpha/.skill-install.json",
+        home / "agents/.scout.md.skill-install.json",
+    ):
         assert str(tmp_path) not in marker.read_text()
         assert json.loads(marker.read_text())["package"] == "demo_pkg"
 
@@ -253,7 +280,9 @@ def test_links_in_a_users_folder_are_not_followed(data, home):
 def test_a_linked_folder_of_the_package_is_copied_once(data, home, tmp_path):
     (tmp_path / "shared").mkdir()
     (tmp_path / "shared/notes.md").write_text("notes")
-    (data / "skills/alpha/shared").symlink_to(tmp_path / "shared", target_is_directory=True)
+    (data / "skills/alpha/shared").symlink_to(
+        tmp_path / "shared", target_is_directory=True
+    )
     install_bundled(data, homes=[home], copy=True)
     assert (home / "skills/alpha/shared/notes.md").is_file()
     assert actions(install_bundled(data, homes=[home], copy=True))["alpha"] == "ok"
@@ -409,9 +438,9 @@ def test_a_second_run_writes_nothing(data, home):
     for copy in (False, True):
         install_bundled(data, homes=[home], copy=copy)
         before = {p: p.lstat().st_mtime_ns for p in home.rglob("*")}
-        assert set(actions(install_bundled(data, homes=[home], copy=copy)).values()) == {
-            "ok"
-        }
+        assert set(
+            actions(install_bundled(data, homes=[home], copy=copy)).values()
+        ) == {"ok"}
         assert {p: p.lstat().st_mtime_ns for p in home.rglob("*")} == before
 
 
@@ -459,6 +488,21 @@ def test_neither_installer_drops_what_was_added(data, home, tmp_path, update, ad
     assert (home / "skills/alpha/SKILL.md").read_text() == "v1"
 
 
+@pytest.mark.parametrize("update", [update_bundled, update_linked])
+def test_a_history_is_kept_when_the_source_has_one_too(data, home, update):
+    source = data / "skills/alpha"
+    (source / ".git").mkdir()
+    (source / ".git/HEAD").write_text("theirs")
+    update(source, home)
+    mine = home / "skills/alpha/.git"
+    assert not mine.exists()  # it is not copied
+    mine.mkdir()
+    (mine / "HEAD").write_text("mine")
+    write(data, "v2")
+    update(source, home)
+    assert (mine / "HEAD").read_text() == "mine"
+
+
 def test_a_source_with_its_own_history_is_refreshed(home, tmp_path):
     src = tmp_path / "alpha"
     (src / ".git").mkdir(parents=True)
@@ -477,3 +521,6 @@ def test_a_copy_is_refreshed_from_the_project_of_its_package(data, home, tmp_pat
     (project / "SKILL.md").write_text("v2")
     update_linked(project, home)
     assert (home / "skills/alpha/SKILL.md").read_text() == "v2"
+    write(data, "v3")  # and from the next wheel again
+    update_bundled(data / "skills/alpha", home)
+    assert (home / "skills/alpha/SKILL.md").read_text() == "v3"

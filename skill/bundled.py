@@ -42,7 +42,7 @@ AGENTS_SUBDIR = "agents"
 #: its own that nobody edited. The same file ``skill.install`` writes; it holds no path.
 MARKER = ".skill-install.json"
 #: Left out when copies are compared: what running or browsing a skill leaves behind. (A
-#: ``.git`` in a copy is not that: somebody keeps a history there, see ``_copied_state``.)
+#: ``.git`` in a copy is not that: somebody keeps a history there, see ``_has_additions``.)
 NOISE_FILES = frozenset({".DS_Store", "Thumbs.db", MARKER})
 NOISE_DIRS = frozenset(
     {
@@ -57,6 +57,8 @@ NOISE_DIRS = frozenset(
         ".hg",
     }
 )
+#: What makes a folder a repository: never copied, and an addition where a copy has it.
+HISTORIES = (".git", ".hg")
 #: Folders of a package that hold its skills; never the package itself.
 DATA_DIRS = {"data", "skills", "_skills", "agents"}
 #: Runs of path parts that mark a throwaway install (``uvx``, ``uv run --with``,
@@ -194,19 +196,19 @@ def _read_marker(dest: Path) -> dict:
 
 def _has_additions(dest: Path, src: Path) -> bool:
     """Whether the copy ``dest`` holds, at any depth, what a comparison of files does not
-    see and ``src`` has not: a history (``.git``, ``.hg``), a linked folder, or a folder
-    that cannot be read."""
+    see: a history (:data:`HISTORIES`, which no installer copies), a linked folder that
+    ``src`` has not, or a folder that cannot be read."""
     if not dest.is_dir():
         return False
     closed: list[OSError] = []
     for folder, dirs, names in os.walk(dest, onerror=closed.append):
         for name in [*dirs, *names]:
             path = Path(folder, name)
-            history = name in (".git", ".hg")
-            if (history or (name in dirs and _is_link(path))) and not os.path.lexists(
-                src / path.relative_to(dest)
-            ):
+            if name in HISTORIES:
                 return True
+            if name in dirs and _is_link(path):
+                if not os.path.lexists(src / path.relative_to(dest)):
+                    return True
         dirs[:] = [d for d in dirs if d not in NOISE_DIRS]
     return bool(closed)
 
