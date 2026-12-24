@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.52] - 2026-12-24
+
+- install_bundled: an unedited copy follows its package, an edited one stays ([#77](https://github.com/addaix/skill/pull/77))
+
 ## [0.1.51] - 2026-12-24
 
 - search asks every backend ([#78](https://github.com/addaix/skill/pull/78))
