@@ -208,232 +208,530 @@
 </span><span id="line-22">
 </span><span id="line-23"><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 </span><span id="line-24">
-</span><span id="line-25"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
-</span><span id="line-26"><span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
-</span><span id="line-27"><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Sequence</span>
-</span><span id="line-28"><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
-</span><span id="line-29">
-</span><span id="line-30"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"claude_homes"</span><span class="p">,</span> <span class="s2">"install_bundled"</span><span class="p">,</span> <span class="s2">"install_counts"</span><span class="p">]</span>
-</span><span id="line-31">
-</span><span id="line-32"><span class="n">SKILLS_SUBDIR</span> <span class="o">=</span> <span class="s2">"skills"</span>
-</span><span id="line-33"><span class="n">AGENTS_SUBDIR</span> <span class="o">=</span> <span class="s2">"agents"</span>
+</span><span id="line-25"><span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+</span><span id="line-26"><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+</span><span id="line-27"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+</span><span id="line-28"><span class="kn">import</span><span class="w"> </span><span class="nn">shutil</span>
+</span><span id="line-29"><span class="kn">import</span><span class="w"> </span><span class="nn">stat</span>
+</span><span id="line-30"><span class="kn">import</span><span class="w"> </span><span class="nn">uuid</span>
+</span><span id="line-31"><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+</span><span id="line-32"><span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">Iterable</span><span class="p">,</span> <span class="n">Sequence</span>
+</span><span id="line-33"><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 </span><span id="line-34">
-</span><span id="line-35">
+</span><span id="line-35"><span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"claude_homes"</span><span class="p">,</span> <span class="s2">"install_bundled"</span><span class="p">,</span> <span class="s2">"install_counts"</span><span class="p">]</span>
+</span><span id="line-36">
+</span><span id="line-37"><span class="n">SKILLS_SUBDIR</span> <span class="o">=</span> <span class="s2">"skills"</span>
+</span><span id="line-38"><span class="n">AGENTS_SUBDIR</span> <span class="o">=</span> <span class="s2">"agents"</span>
+</span><span id="line-39">
+</span><span id="line-40"><span class="c1">#: Left with each copy (inside a skill's folder, beside an agent's file as a dotted name):</span>
+</span><span id="line-41"><span class="c1">#: what was installed, by which package, and its digest. A later run knows by it a copy of</span>
+</span><span id="line-42"><span class="c1">#: its own that nobody edited. The same file ``skill.install`` writes; it holds no path.</span>
+</span><span id="line-43"><span class="n">MARKER</span> <span class="o">=</span> <span class="s2">".skill-install.json"</span>
+</span><span id="line-44"><span class="c1">#: Left out when copies are compared: what running or browsing a skill leaves behind. (A</span>
+</span><span id="line-45"><span class="c1">#: ``.git`` in a copy is not that: somebody keeps a history there, see ``_has_additions``.)</span>
+</span><span id="line-46"><span class="n">NOISE_FILES</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">({</span><span class="s2">".DS_Store"</span><span class="p">,</span> <span class="s2">"Thumbs.db"</span><span class="p">,</span> <span class="n">MARKER</span><span class="p">})</span>
+</span><span id="line-47"><span class="n">NOISE_DIRS</span> <span class="o">=</span> <span class="nb">frozenset</span><span class="p">(</span>
+</span><span id="line-48">    <span class="p">{</span>
+</span><span id="line-49">        <span class="s2">"__pycache__"</span><span class="p">,</span>
+</span><span id="line-50">        <span class="s2">".git"</span><span class="p">,</span>
+</span><span id="line-51">        <span class="s2">".pytest_cache"</span><span class="p">,</span>
+</span><span id="line-52">        <span class="s2">".ruff_cache"</span><span class="p">,</span>
+</span><span id="line-53">        <span class="s2">".mypy_cache"</span><span class="p">,</span>
+</span><span id="line-54">        <span class="s2">".venv"</span><span class="p">,</span>
+</span><span id="line-55">        <span class="s2">".tox"</span><span class="p">,</span>
+</span><span id="line-56">        <span class="s2">".nox"</span><span class="p">,</span>
+</span><span id="line-57">        <span class="s2">".hg"</span><span class="p">,</span>
+</span><span id="line-58">    <span class="p">}</span>
+</span><span id="line-59"><span class="p">)</span>
+</span><span id="line-60"><span class="c1">#: What makes a folder a repository: never copied, and an addition where a copy has it.</span>
+</span><span id="line-61"><span class="n">HISTORIES</span> <span class="o">=</span> <span class="p">(</span><span class="s2">".git"</span><span class="p">,</span> <span class="s2">".hg"</span><span class="p">)</span>
+</span><span id="line-62"><span class="c1">#: Folders of a package that hold its skills; never the package itself.</span>
+</span><span id="line-63"><span class="n">DATA_DIRS</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"data"</span><span class="p">,</span> <span class="s2">"skills"</span><span class="p">,</span> <span class="s2">"_skills"</span><span class="p">,</span> <span class="s2">"agents"</span><span class="p">}</span>
+</span><span id="line-64"><span class="c1">#: Runs of path parts that mark a throwaway install (``uvx``, ``uv run --with``,</span>
+</span><span id="line-65"><span class="c1">#: ``pipx run``): a cache that is emptied one day, and every link into it with it.</span>
+</span><span id="line-66"><span class="n">_THROWAWAY</span> <span class="o">=</span> <span class="p">(</span>
+</span><span id="line-67">    <span class="p">(</span><span class="s2">"archive-v0"</span><span class="p">,),</span>
+</span><span id="line-68">    <span class="p">(</span><span class="s2">"environments-v2"</span><span class="p">,),</span>
+</span><span id="line-69">    <span class="p">(</span><span class="s2">"pipx"</span><span class="p">,</span> <span class="s2">".cache"</span><span class="p">),</span>
+</span><span id="line-70">    <span class="p">(</span><span class="s2">".cache"</span><span class="p">,</span> <span class="s2">"pipx"</span><span class="p">),</span>
+</span><span id="line-71">    <span class="p">(</span><span class="s2">"Caches"</span><span class="p">,</span> <span class="s2">"pipx"</span><span class="p">),</span>
+</span><span id="line-72">    <span class="p">(</span><span class="s2">"pipx"</span><span class="p">,</span> <span class="s2">"Cache"</span><span class="p">),</span>
+</span><span id="line-73"><span class="p">)</span>
+</span><span id="line-74">
+</span><span id="line-75">
 <div class="viewcode-block" id="claude_homes">
 <a class="viewcode-back" href="../../_autosummary/skill.bundled.html#skill.bundled.claude_homes">[docs]</a>
-</span><span id="line-36"><span class="k">def</span><span class="w"> </span><span class="nf">claude_homes</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
-</span><span id="line-37"><span class="w">    </span><span class="sd">"""Every Claude Code home on this machine: ``~/.claude`` and ``~/.claude-*``.</span>
-</span><span id="line-38">
-</span><span id="line-39"><span class="sd">    ``~/.claude`` counts whenever it exists (a fresh home has no ``skills`` folder yet,</span>
-</span><span id="line-40"><span class="sd">    addaix/skill#37); another ``~/.claude-*`` folder counts when it has a ``skills``</span>
-</span><span id="line-41"><span class="sd">    folder. ``CLAUDE_CONFIG_DIR``, when set, is included even if it has none yet.</span>
-</span><span id="line-42">
-</span><span id="line-43"><span class="sd">    &gt;&gt;&gt; all(isinstance(h, Path) for h in claude_homes())</span>
-</span><span id="line-44"><span class="sd">    True</span>
-</span><span id="line-45"><span class="sd">    """</span>
-</span><span id="line-46">    <span class="n">main</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"~/.claude"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
-</span><span id="line-47">    <span class="n">homes</span> <span class="o">=</span> <span class="p">[</span><span class="n">main</span><span class="p">]</span> <span class="k">if</span> <span class="n">main</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="p">[]</span>
-</span><span id="line-48">    <span class="n">homes</span> <span class="o">+=</span> <span class="p">[</span>
-</span><span id="line-49">        <span class="n">h</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">".claude-*"</span><span class="p">))</span> <span class="k">if</span> <span class="p">(</span><span class="n">h</span> <span class="o">/</span> <span class="n">SKILLS_SUBDIR</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span>
-</span><span id="line-50">    <span class="p">]</span>
-</span><span id="line-51">    <span class="n">configured</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CLAUDE_CONFIG_DIR"</span><span class="p">)</span>
-</span><span id="line-52">    <span class="k">if</span> <span class="n">configured</span> <span class="ow">and</span> <span class="n">Path</span><span class="p">(</span><span class="n">configured</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">homes</span><span class="p">:</span>
-</span><span id="line-53">        <span class="n">homes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">configured</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">())</span>
-</span><span id="line-54">    <span class="k">return</span> <span class="n">homes</span></div>
+</span><span id="line-76"><span class="k">def</span><span class="w"> </span><span class="nf">claude_homes</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path</span><span class="p">]:</span>
+</span><span id="line-77"><span class="w">    </span><span class="sd">"""Every Claude Code home on this machine: ``~/.claude`` and ``~/.claude-*``.</span>
+</span><span id="line-78">
+</span><span id="line-79"><span class="sd">    ``~/.claude`` counts whenever it exists (a fresh home has no ``skills`` folder yet,</span>
+</span><span id="line-80"><span class="sd">    addaix/skill#37); another ``~/.claude-*`` folder counts when it has a ``skills``</span>
+</span><span id="line-81"><span class="sd">    folder. ``CLAUDE_CONFIG_DIR``, when set, is included even if it has none yet.</span>
+</span><span id="line-82">
+</span><span id="line-83"><span class="sd">    &gt;&gt;&gt; all(isinstance(h, Path) for h in claude_homes())</span>
+</span><span id="line-84"><span class="sd">    True</span>
+</span><span id="line-85"><span class="sd">    """</span>
+</span><span id="line-86">    <span class="n">main</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">"~/.claude"</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span>
+</span><span id="line-87">    <span class="n">homes</span> <span class="o">=</span> <span class="p">[</span><span class="n">main</span><span class="p">]</span> <span class="k">if</span> <span class="n">main</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="p">[]</span>
+</span><span id="line-88">    <span class="n">homes</span> <span class="o">+=</span> <span class="p">[</span>
+</span><span id="line-89">        <span class="n">h</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">Path</span><span class="o">.</span><span class="n">home</span><span class="p">()</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">".claude-*"</span><span class="p">))</span> <span class="k">if</span> <span class="p">(</span><span class="n">h</span> <span class="o">/</span> <span class="n">SKILLS_SUBDIR</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span>
+</span><span id="line-90">    <span class="p">]</span>
+</span><span id="line-91">    <span class="n">configured</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"CLAUDE_CONFIG_DIR"</span><span class="p">)</span>
+</span><span id="line-92">    <span class="k">if</span> <span class="n">configured</span> <span class="ow">and</span> <span class="n">Path</span><span class="p">(</span><span class="n">configured</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">homes</span><span class="p">:</span>
+</span><span id="line-93">        <span class="n">homes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">configured</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">())</span>
+</span><span id="line-94">    <span class="k">return</span> <span class="n">homes</span></div>
 
-</span><span id="line-55">
-</span><span id="line-56">
-</span><span id="line-57"><span class="k">def</span><span class="w"> </span><span class="nf">_assets</span><span class="p">(</span><span class="n">source_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
-</span><span id="line-58"><span class="w">    </span><span class="sd">"""``(source, path relative to a home)`` for every bundled skill dir and agent file."""</span>
-</span><span id="line-59">    <span class="n">skills</span><span class="p">,</span> <span class="n">agents</span> <span class="o">=</span> <span class="n">source_dir</span> <span class="o">/</span> <span class="n">SKILLS_SUBDIR</span><span class="p">,</span> <span class="n">source_dir</span> <span class="o">/</span> <span class="n">AGENTS_SUBDIR</span>
-</span><span id="line-60">    <span class="n">found</span> <span class="o">=</span> <span class="p">[</span>
-</span><span id="line-61">        <span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">SKILLS_SUBDIR</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-</span><span id="line-62">        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">skills</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span> <span class="k">if</span> <span class="n">skills</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="p">())</span>
-</span><span id="line-63">        <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span>
-</span><span id="line-64">    <span class="p">]</span>
-</span><span id="line-65">    <span class="n">found</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">p</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">AGENTS_SUBDIR</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">agents</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.md"</span><span class="p">))]</span>
-</span><span id="line-66">    <span class="k">return</span> <span class="n">found</span>
-</span><span id="line-67">
-</span><span id="line-68">
-</span><span id="line-69"><span class="k">def</span><span class="w"> </span><span class="nf">_asset_name</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-</span><span id="line-70">    <span class="k">return</span> <span class="n">src</span><span class="o">.</span><span class="n">stem</span> <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="n">src</span><span class="o">.</span><span class="n">name</span>
-</span><span id="line-71">
-</span><span id="line-72">
-</span><span id="line-73"><span class="k">def</span><span class="w"> </span><span class="nf">_is_ours</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="line-74"><span class="w">    </span><span class="sd">"""``dest`` already is a link to ``src`` (or a faithful copy of it)."""</span>
-</span><span id="line-75">    <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
-</span><span id="line-76">        <span class="k">return</span> <span class="p">(</span>
-</span><span id="line-77">            <span class="n">dest</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">==</span> <span class="n">src</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-</span><span id="line-78">        <span class="p">)</span>  <span class="c1"># (os.readlink can carry a \\?\ prefix on Windows)</span>
-</span><span id="line-79">    <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="n">src</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-</span><span id="line-80">        <span class="k">return</span> <span class="n">dest</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span> <span class="o">==</span> <span class="n">src</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
-</span><span id="line-81">    <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
-</span><span id="line-82">        <span class="k">return</span> <span class="n">_tree</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="o">==</span> <span class="n">_tree</span><span class="p">(</span><span class="n">src</span><span class="p">)</span>
-</span><span id="line-83">    <span class="k">return</span> <span class="kc">False</span>
-</span><span id="line-84">
-</span><span id="line-85">
-</span><span id="line-86"><span class="k">def</span><span class="w"> </span><span class="nf">_tree</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">bytes</span><span class="p">]:</span>
-</span><span id="line-87"><span class="w">    </span><span class="sd">"""``{relative path: bytes}`` of every file under ``root``."""</span>
-</span><span id="line-88">    <span class="k">return</span> <span class="p">{</span>
-</span><span id="line-89">        <span class="nb">str</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">root</span><span class="p">)):</span> <span class="n">p</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">()</span>
-</span><span id="line-90">        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">"*"</span><span class="p">))</span>
-</span><span id="line-91">        <span class="k">if</span> <span class="n">p</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span>
-</span><span id="line-92">    <span class="p">}</span>
-</span><span id="line-93">
-</span><span id="line-94">
-</span><span id="line-95"><span class="k">def</span><span class="w"> </span><span class="nf">_is_dangling</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
-</span><span id="line-96"><span class="w">    </span><span class="sd">"""``dest`` is a link whose target is gone (say, a removed virtual environment's</span>
-</span><span id="line-97"><span class="sd">    package data): it holds nothing, so replacing it loses nothing."""</span>
-</span><span id="line-98">    <span class="k">try</span><span class="p">:</span>
-</span><span id="line-99">        <span class="k">return</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
-</span><span id="line-100">    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># unreadable: not known to be dangling</span>
-</span><span id="line-101">        <span class="k">return</span> <span class="kc">False</span>
-</span><span id="line-102">
-</span><span id="line-103">
-</span><span id="line-104"><span class="k">def</span><span class="w"> </span><span class="nf">_remove</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-105">    <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span> <span class="ow">or</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
-</span><span id="line-106">        <span class="n">dest</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
-</span><span id="line-107">    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-108">        <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span>
+</span><span id="line-95">
+</span><span id="line-96">
+</span><span id="line-97"><span class="k">def</span><span class="w"> </span><span class="nf">_assets</span><span class="p">(</span><span class="n">source_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="n">Path</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]:</span>
+</span><span id="line-98"><span class="w">    </span><span class="sd">"""``(source, path relative to a home)`` for every bundled skill (a folder with a</span>
+</span><span id="line-99"><span class="sd">    ``SKILL.md``) and agent file."""</span>
+</span><span id="line-100">    <span class="n">skills</span><span class="p">,</span> <span class="n">agents</span> <span class="o">=</span> <span class="n">source_dir</span> <span class="o">/</span> <span class="n">SKILLS_SUBDIR</span><span class="p">,</span> <span class="n">source_dir</span> <span class="o">/</span> <span class="n">AGENTS_SUBDIR</span>
+</span><span id="line-101">    <span class="n">found</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="line-102">        <span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">SKILLS_SUBDIR</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="line-103">        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">skills</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()</span> <span class="k">if</span> <span class="n">skills</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="p">())</span>
+</span><span id="line-104">        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">p</span> <span class="o">/</span> <span class="s2">"SKILL.md"</span><span class="p">)</span>
+</span><span id="line-105">    <span class="p">]</span>
+</span><span id="line-106">    <span class="n">found</span> <span class="o">+=</span> <span class="p">[(</span><span class="n">p</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">AGENTS_SUBDIR</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">p</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">agents</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.md"</span><span class="p">))]</span>
+</span><span id="line-107">    <span class="k">return</span> <span class="n">found</span>
+</span><span id="line-108">
 </span><span id="line-109">
-</span><span id="line-110">
-</span><span id="line-111"><span class="k">def</span><span class="w"> </span><span class="nf">_place</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">link</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-</span><span id="line-112"><span class="w">    </span><span class="sd">"""Link ``src`` at ``dest`` (a copy where symlinks are unavailable, or when ``link``</span>
-</span><span id="line-113"><span class="sd">    is false). Returns the method."""</span>
-</span><span id="line-114">    <span class="n">dest</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="line-115">    <span class="k">if</span> <span class="n">link</span><span class="p">:</span>
-</span><span id="line-116">        <span class="k">try</span><span class="p">:</span>
-</span><span id="line-117">            <span class="n">os</span><span class="o">.</span><span class="n">symlink</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">target_is_directory</span><span class="o">=</span><span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">())</span>
-</span><span id="line-118">            <span class="k">return</span> <span class="s2">"symlink"</span>
-</span><span id="line-119">        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">NotImplementedError</span><span class="p">):</span>
-</span><span id="line-120">            <span class="k">pass</span>
-</span><span id="line-121">    <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
-</span><span id="line-122">        <span class="n">shutil</span><span class="o">.</span><span class="n">copytree</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">)</span>
-</span><span id="line-123">    <span class="k">else</span><span class="p">:</span>
-</span><span id="line-124">        <span class="n">shutil</span><span class="o">.</span><span class="n">copy2</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">)</span>
-</span><span id="line-125">    <span class="k">return</span> <span class="s2">"copy"</span>
-</span><span id="line-126">
-</span><span id="line-127">
-</span><span id="line-128"><span class="k">def</span><span class="w"> </span><span class="nf">_found</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ours</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
-</span><span id="line-129"><span class="w">    </span><span class="sd">"""What is at ``dest`` before anything is placed: ``""`` (nothing), ``"link"`` (a</span>
-</span><span id="line-130"><span class="sd">    symlink, to the source or elsewhere, dangling included), ``"copy"`` (a faithful copy</span>
-</span><span id="line-131"><span class="sd">    of the source) or ``"other"`` (a different file or folder) (addaix/skill#51)."""</span>
-</span><span id="line-132">    <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
-</span><span id="line-133">        <span class="k">return</span> <span class="s2">"link"</span>
-</span><span id="line-134">    <span class="k">if</span> <span class="ow">not</span> <span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-</span><span id="line-135">        <span class="k">return</span> <span class="s2">""</span>
-</span><span id="line-136">    <span class="k">return</span> <span class="s2">"copy"</span> <span class="k">if</span> <span class="n">ours</span> <span class="k">else</span> <span class="s2">"other"</span>
+</span><span id="line-110"><span class="k">def</span><span class="w"> </span><span class="nf">_asset_name</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-111">    <span class="k">return</span> <span class="n">src</span><span class="o">.</span><span class="n">stem</span> <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="n">src</span><span class="o">.</span><span class="n">name</span>
+</span><span id="line-112">
+</span><span id="line-113">
+</span><span id="line-114"><span class="k">def</span><span class="w"> </span><span class="nf">_is_link</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-115"><span class="w">    </span><span class="sd">"""A symlink, or a Windows directory junction (which ``is_symlink`` misses)."""</span>
+</span><span id="line-116">    <span class="k">return</span> <span class="n">path</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span> <span class="ow">or</span> <span class="nb">bool</span><span class="p">(</span>
+</span><span id="line-117">        <span class="nb">getattr</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="s2">"isjunction"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isjunction</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+</span><span id="line-118">    <span class="p">)</span>
+</span><span id="line-119">
+</span><span id="line-120">
+</span><span id="line-121"><span class="k">def</span><span class="w"> </span><span class="nf">_left_out</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span> <span class="n">names</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-122"><span class="w">    </span><span class="sd">"""Which entries of ``folder`` are neither compared nor copied: noise, and a link to</span>
+</span><span id="line-123"><span class="sd">    the folder itself or to one above it, which has no end."""</span>
+</span><span id="line-124">    <span class="n">here</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">folder</span><span class="p">)</span>
+</span><span id="line-125">    <span class="k">return</span> <span class="p">{</span>
+</span><span id="line-126">        <span class="n">name</span>
+</span><span id="line-127">        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span>
+</span><span id="line-128">        <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">NOISE_FILES</span>
+</span><span id="line-129">        <span class="ow">or</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">NOISE_DIRS</span>
+</span><span id="line-130">        <span class="ow">or</span> <span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">((</span><span class="s2">".pyc"</span><span class="p">,</span> <span class="s2">".pyo"</span><span class="p">))</span>
+</span><span id="line-131">        <span class="ow">or</span> <span class="p">(</span>
+</span><span id="line-132">            <span class="n">_is_link</span><span class="p">(</span><span class="n">path</span> <span class="o">:=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">name</span><span class="p">))</span>
+</span><span id="line-133">            <span class="ow">and</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">here</span><span class="si">}{</span><span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="si">}</span><span class="s2">"</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">realpath</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="si">}{</span><span class="n">os</span><span class="o">.</span><span class="n">sep</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="line-134">        <span class="p">)</span>
+</span><span id="line-135">    <span class="p">}</span>
+</span><span id="line-136">
 </span><span id="line-137">
-</span><span id="line-138">
+</span><span id="line-138"><span class="k">def</span><span class="w"> </span><span class="nf">_digest</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">follow</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-139"><span class="w">    </span><span class="sd">"""One digest over a file, or over a folder's files and their names, noise left out.</span>
+</span><span id="line-140">
+</span><span id="line-141"><span class="sd">    ``follow`` reads the folders that a package's own source links to, since a copy of it</span>
+</span><span id="line-142"><span class="sd">    holds their files; elsewhere such a link counts as an entry and is not entered. So</span>
+</span><span id="line-143"><span class="sd">    does a folder that cannot be read.</span>
+</span><span id="line-144"><span class="sd">    """</span>
+</span><span id="line-145">    <span class="k">if</span> <span class="n">path</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+</span><span id="line-146">        <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">path</span><span class="o">.</span><span class="n">read_bytes</span><span class="p">())</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+</span><span id="line-147">    <span class="n">files</span> <span class="o">=</span> <span class="p">{}</span>
+</span><span id="line-148">
+</span><span id="line-149">    <span class="k">def</span><span class="w"> </span><span class="nf">closed</span><span class="p">(</span><span class="n">error</span><span class="p">:</span> <span class="ne">OSError</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-150">        <span class="n">files</span><span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="n">error</span><span class="o">.</span><span class="n">filename</span><span class="p">)</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()]</span> <span class="o">=</span> <span class="s2">"closed"</span>
+</span><span id="line-151">
+</span><span id="line-152">    <span class="k">for</span> <span class="n">folder</span><span class="p">,</span> <span class="n">dirs</span><span class="p">,</span> <span class="n">names</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">followlinks</span><span class="o">=</span><span class="n">follow</span><span class="p">,</span> <span class="n">onerror</span><span class="o">=</span><span class="n">closed</span><span class="p">):</span>
+</span><span id="line-153">        <span class="n">linked</span> <span class="o">=</span> <span class="p">[]</span> <span class="k">if</span> <span class="n">follow</span> <span class="k">else</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">dirs</span> <span class="k">if</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">d</span><span class="p">))]</span>
+</span><span id="line-154">        <span class="n">dirs</span><span class="p">[:]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">dirs</span><span class="p">)</span> <span class="o">-</span> <span class="n">_left_out</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">dirs</span><span class="p">)</span>
+</span><span id="line-155">        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">{</span><span class="o">*</span><span class="n">names</span><span class="p">,</span> <span class="o">*</span><span class="n">linked</span><span class="p">}</span> <span class="o">-</span> <span class="n">_left_out</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="p">[</span><span class="o">*</span><span class="n">names</span><span class="p">,</span> <span class="o">*</span><span class="n">linked</span><span class="p">]):</span>
+</span><span id="line-156">            <span class="n">file</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+</span><span id="line-157">            <span class="n">rel</span> <span class="o">=</span> <span class="n">file</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
+</span><span id="line-158">            <span class="n">files</span><span class="p">[</span><span class="n">rel</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"link"</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">linked</span> <span class="k">else</span> <span class="n">_digest</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+</span><span id="line-159">    <span class="n">lines</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">rel</span><span class="si">}</span><span class="se">\0</span><span class="si">{</span><span class="n">digest</span><span class="si">}</span><span class="se">\n</span><span class="s2">"</span> <span class="k">for</span> <span class="n">rel</span><span class="p">,</span> <span class="n">digest</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">files</span><span class="o">.</span><span class="n">items</span><span class="p">()))</span>
+</span><span id="line-160">    <span class="k">return</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="n">lines</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="s2">"surrogateescape"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()</span>
+</span><span id="line-161">
+</span><span id="line-162">
+</span><span id="line-163"><span class="k">def</span><span class="w"> </span><span class="nf">_is_ours</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-164"><span class="w">    </span><span class="sd">"""``dest`` already is a link to ``src`` (or a faithful copy of it)."""</span>
+</span><span id="line-165">    <span class="k">if</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">):</span>  <span class="c1"># (os.readlink can carry a \\?\ prefix on Windows)</span>
+</span><span id="line-166">        <span class="k">return</span> <span class="n">dest</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">==</span> <span class="n">src</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+</span><span id="line-167">    <span class="n">same_kind</span> <span class="o">=</span> <span class="p">(</span><span class="n">dest</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="ow">and</span> <span class="n">src</span><span class="o">.</span><span class="n">is_file</span><span class="p">())</span> <span class="ow">or</span> <span class="p">(</span><span class="n">dest</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">())</span>
+</span><span id="line-168">    <span class="k">return</span> <span class="n">same_kind</span> <span class="ow">and</span> <span class="n">_digest</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="o">==</span> <span class="n">_digest</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">follow</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-169">
+</span><span id="line-170">
+</span><span id="line-171"><span class="k">def</span><span class="w"> </span><span class="nf">_package_of</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-172"><span class="w">    </span><span class="sd">"""The name of the import package that ships ``src`` (``&lt;package&gt;/data/skills/&lt;name&gt;``</span>
+</span><span id="line-173"><span class="sd">    and the like), None for a source outside any: the nearest of the three folders above</span>
+</span><span id="line-174"><span class="sd">    it that has an ``__init__.py`` and is not itself a folder of data.</span>
+</span><span id="line-175">
+</span><span id="line-176"><span class="sd">    &gt;&gt;&gt; _package_of(Path("/nowhere/data/skills/demo")) is None</span>
+</span><span id="line-177"><span class="sd">    True</span>
+</span><span id="line-178"><span class="sd">    """</span>
+</span><span id="line-179">    <span class="k">for</span> <span class="n">folder</span> <span class="ow">in</span> <span class="n">src</span><span class="o">.</span><span class="n">parents</span><span class="p">[:</span><span class="mi">3</span><span class="p">]:</span>
+</span><span id="line-180">        <span class="k">if</span> <span class="n">folder</span><span class="o">.</span><span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">DATA_DIRS</span> <span class="ow">and</span> <span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="s2">"__init__.py"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+</span><span id="line-181">            <span class="k">return</span> <span class="n">folder</span><span class="o">.</span><span class="n">name</span>
+</span><span id="line-182">    <span class="k">return</span> <span class="kc">None</span>
+</span><span id="line-183">
+</span><span id="line-184">
+</span><span id="line-185"><span class="k">def</span><span class="w"> </span><span class="nf">_marker_path</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+</span><span id="line-186">    <span class="k">return</span> <span class="n">dest</span> <span class="o">/</span> <span class="n">MARKER</span> <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="n">dest</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">dest</span><span class="o">.</span><span class="n">name</span><span class="si">}{</span><span class="n">MARKER</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="line-187">
+</span><span id="line-188">
+</span><span id="line-189"><span class="k">def</span><span class="w"> </span><span class="nf">_read_marker</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+</span><span id="line-190">    <span class="k">try</span><span class="p">:</span>
+</span><span id="line-191">        <span class="n">marker</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">_marker_path</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+</span><span id="line-192">    <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+</span><span id="line-193">        <span class="k">return</span> <span class="p">{}</span>
+</span><span id="line-194">    <span class="k">return</span> <span class="n">marker</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">marker</span><span class="p">,</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+</span><span id="line-195">
+</span><span id="line-196">
+</span><span id="line-197"><span class="k">def</span><span class="w"> </span><span class="nf">_has_additions</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-198"><span class="w">    </span><span class="sd">"""Whether the copy ``dest`` holds, at any depth, what a comparison of files does not</span>
+</span><span id="line-199"><span class="sd">    see: a history (:data:`HISTORIES`, which no installer copies), a linked folder that</span>
+</span><span id="line-200"><span class="sd">    ``src`` has not, or a folder that cannot be read."""</span>
+</span><span id="line-201">    <span class="k">if</span> <span class="ow">not</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+</span><span id="line-202">        <span class="k">return</span> <span class="kc">False</span>
+</span><span id="line-203">    <span class="n">closed</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="ne">OSError</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-204">    <span class="k">for</span> <span class="n">folder</span><span class="p">,</span> <span class="n">dirs</span><span class="p">,</span> <span class="n">names</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">onerror</span><span class="o">=</span><span class="n">closed</span><span class="o">.</span><span class="n">append</span><span class="p">):</span>
+</span><span id="line-205">        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">[</span><span class="o">*</span><span class="n">dirs</span><span class="p">,</span> <span class="o">*</span><span class="n">names</span><span class="p">]:</span>
+</span><span id="line-206">            <span class="n">path</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span>
+</span><span id="line-207">            <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">HISTORIES</span><span class="p">:</span>
+</span><span id="line-208">                <span class="k">return</span> <span class="kc">True</span>
+</span><span id="line-209">            <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">dirs</span> <span class="ow">and</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">path</span><span class="p">):</span>
+</span><span id="line-210">                <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">src</span> <span class="o">/</span> <span class="n">path</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">dest</span><span class="p">)):</span>
+</span><span id="line-211">                    <span class="k">return</span> <span class="kc">True</span>
+</span><span id="line-212">        <span class="n">dirs</span><span class="p">[:]</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">dirs</span> <span class="k">if</span> <span class="n">d</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">NOISE_DIRS</span><span class="p">]</span>
+</span><span id="line-213">    <span class="k">return</span> <span class="nb">bool</span><span class="p">(</span><span class="n">closed</span><span class="p">)</span>
+</span><span id="line-214">
+</span><span id="line-215">
+</span><span id="line-216"><span class="k">def</span><span class="w"> </span><span class="nf">_copied_state</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-217"><span class="w">    </span><span class="sd">"""``"ours"`` for a copy placed here for the same asset and package and not edited</span>
+</span><span id="line-218"><span class="sd">    since, ``"edited"`` for one changed since, else ``""``. A source outside any package</span>
+</span><span id="line-219"><span class="sd">    has nothing to know its copies by."""</span>
+</span><span id="line-220">    <span class="n">package</span> <span class="o">=</span> <span class="n">_package_of</span><span class="p">(</span><span class="n">src</span><span class="p">)</span>
+</span><span id="line-221">    <span class="k">if</span> <span class="n">package</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+</span><span id="line-222">        <span class="k">return</span> <span class="s2">""</span>
+</span><span id="line-223">    <span class="n">marker</span> <span class="o">=</span> <span class="n">_read_marker</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span>
+</span><span id="line-224">    <span class="n">placed</span> <span class="o">=</span> <span class="p">(</span><span class="n">marker</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"key"</span><span class="p">),</span> <span class="n">marker</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">),</span> <span class="n">marker</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"package"</span><span class="p">))</span>
+</span><span id="line-225">    <span class="k">if</span> <span class="n">placed</span> <span class="o">!=</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">_asset_name</span><span class="p">(</span><span class="n">src</span><span class="p">),</span> <span class="n">package</span><span class="p">):</span>
+</span><span id="line-226">        <span class="k">return</span> <span class="s2">""</span>
+</span><span id="line-227">    <span class="n">unedited</span> <span class="o">=</span> <span class="n">marker</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"digest"</span><span class="p">)</span> <span class="o">==</span> <span class="n">_digest</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_has_additions</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">)</span>
+</span><span id="line-228">    <span class="k">return</span> <span class="s2">"ours"</span> <span class="k">if</span> <span class="n">unedited</span> <span class="k">else</span> <span class="s2">"edited"</span>
+</span><span id="line-229">
+</span><span id="line-230">
+</span><span id="line-231"><span class="k">def</span><span class="w"> </span><span class="nf">_mark</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-232"><span class="w">    </span><span class="sd">"""Leave at ``dest``, a copy just made of ``src``, the marker that says so."""</span>
+</span><span id="line-233">    <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>  <span class="c1"># a copy keeps its source's modes, read-only ones included</span>
+</span><span id="line-234">        <span class="n">dest</span><span class="o">.</span><span class="n">chmod</span><span class="p">(</span><span class="n">dest</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_mode</span> <span class="o">|</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_IRWXU</span><span class="p">)</span>
+</span><span id="line-235">    <span class="n">marker</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="line-236">        <span class="s2">"key"</span><span class="p">:</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-237">        <span class="s2">"name"</span><span class="p">:</span> <span class="n">_asset_name</span><span class="p">(</span><span class="n">src</span><span class="p">),</span>
+</span><span id="line-238">        <span class="s2">"package"</span><span class="p">:</span> <span class="n">_package_of</span><span class="p">(</span><span class="n">src</span><span class="p">),</span>
+</span><span id="line-239">        <span class="s2">"digest"</span><span class="p">:</span> <span class="n">_digest</span><span class="p">(</span><span class="n">dest</span><span class="p">),</span>
+</span><span id="line-240">    <span class="p">}</span>
+</span><span id="line-241">    <span class="n">_marker_path</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">marker</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"utf-8"</span><span class="p">)</span>
+</span><span id="line-242">
+</span><span id="line-243">
+</span><span id="line-244"><span class="k">def</span><span class="w"> </span><span class="nf">_is_throwaway</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-245"><span class="w">    </span><span class="sd">"""Whether ``path`` lies in the cache of a tool that runs packages without installing them.</span>
+</span><span id="line-246">
+</span><span id="line-247"><span class="sd">    &gt;&gt;&gt; _is_throwaway(Path("/home/me/.cache/uv/archive-v0/x1/lib/demo/data"))</span>
+</span><span id="line-248"><span class="sd">    True</span>
+</span><span id="line-249"><span class="sd">    """</span>
+</span><span id="line-250">    <span class="n">parts</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">parts</span>
+</span><span id="line-251">    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span>
+</span><span id="line-252">        <span class="n">parts</span><span class="p">[</span><span class="n">i</span> <span class="p">:</span> <span class="n">i</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">mark</span><span class="p">)]</span> <span class="o">==</span> <span class="n">mark</span>
+</span><span id="line-253">        <span class="k">for</span> <span class="n">mark</span> <span class="ow">in</span> <span class="n">_THROWAWAY</span>
+</span><span id="line-254">        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">mark</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+</span><span id="line-255">    <span class="p">)</span>
+</span><span id="line-256">
+</span><span id="line-257">
+</span><span id="line-258"><span class="k">def</span><span class="w"> </span><span class="nf">_belongs_elsewhere</span><span class="p">(</span><span class="n">folder</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-259"><span class="w">    </span><span class="sd">"""Whose tree a home's ``skills`` or ``agents`` ``folder`` really is, when it is a link.</span>
+</span><span id="line-260">
+</span><span id="line-261"><span class="sd">    ``"package"``: a Python package's own ``data`` folder, where nothing is to be</span>
+</span><span id="line-262"><span class="sd">    installed; ``"checkout"``: a git checkout that does not hold the home, where a real</span>
+</span><span id="line-263"><span class="sd">    folder is somebody's source; ``""``: neither.</span>
+</span><span id="line-264"><span class="sd">    """</span>
+</span><span id="line-265">    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">folder</span><span class="p">):</span>
+</span><span id="line-266">        <span class="k">return</span> <span class="s2">""</span>
+</span><span id="line-267">    <span class="n">real</span> <span class="o">=</span> <span class="n">folder</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+</span><span id="line-268">    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span>
+</span><span id="line-269">        <span class="n">p</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"data"</span> <span class="ow">and</span> <span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">parent</span> <span class="o">/</span> <span class="s2">"__init__.py"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span>
+</span><span id="line-270">        <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">real</span><span class="p">,</span> <span class="o">*</span><span class="n">real</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span>
+</span><span id="line-271">    <span class="p">):</span>
+</span><span id="line-272">        <span class="k">return</span> <span class="s2">"package"</span>
+</span><span id="line-273">    <span class="n">root</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">p</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">real</span><span class="p">,</span> <span class="o">*</span><span class="n">real</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span> <span class="k">if</span> <span class="p">(</span><span class="n">p</span> <span class="o">/</span> <span class="s2">".git"</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">()),</span> <span class="kc">None</span><span class="p">)</span>
+</span><span id="line-274">    <span class="n">inside</span> <span class="o">=</span> <span class="p">(</span><span class="n">home</span><span class="o">.</span><span class="n">resolve</span><span class="p">(),</span> <span class="o">*</span><span class="n">home</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="o">.</span><span class="n">parents</span><span class="p">)</span>
+</span><span id="line-275">    <span class="k">return</span> <span class="s2">"checkout"</span> <span class="k">if</span> <span class="n">root</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">root</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">inside</span> <span class="k">else</span> <span class="s2">""</span>
+</span><span id="line-276">
+</span><span id="line-277">
+</span><span id="line-278"><span class="k">def</span><span class="w"> </span><span class="nf">_holds</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">b</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-279"><span class="w">    </span><span class="sd">"""Whether one of two existing paths is, or lies in, the other, however they are</span>
+</span><span id="line-280"><span class="sd">    spelled (some file systems ignore case)."""</span>
+</span><span id="line-281">    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">a</span><span class="o">.</span><span class="n">resolve</span><span class="p">(),</span> <span class="n">b</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+</span><span id="line-282">    <span class="k">return</span> <span class="nb">any</span><span class="p">(</span><span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">samefile</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="o">*</span><span class="n">b</span><span class="o">.</span><span class="n">parents</span><span class="p">))</span> <span class="ow">or</span> <span class="nb">any</span><span class="p">(</span>
+</span><span id="line-283">        <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">samefile</span><span class="p">(</span><span class="n">b</span><span class="p">,</span> <span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">a</span><span class="o">.</span><span class="n">parents</span>
+</span><span id="line-284">    <span class="p">)</span>
+</span><span id="line-285">
+</span><span id="line-286">
+</span><span id="line-287"><span class="k">def</span><span class="w"> </span><span class="nf">_is_dangling</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-288"><span class="w">    </span><span class="sd">"""``dest`` is a link whose target is gone (say, a removed virtual environment's</span>
+</span><span id="line-289"><span class="sd">    package data): it holds nothing, so replacing it loses nothing."""</span>
+</span><span id="line-290">    <span class="k">try</span><span class="p">:</span>
+</span><span id="line-291">        <span class="k">return</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span>
+</span><span id="line-292">    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>  <span class="c1"># unreadable: not known to be dangling</span>
+</span><span id="line-293">        <span class="k">return</span> <span class="kc">False</span>
+</span><span id="line-294">
+</span><span id="line-295">
+</span><span id="line-296"><span class="k">def</span><span class="w"> </span><span class="nf">_is_stale</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+</span><span id="line-297"><span class="w">    </span><span class="sd">"""``dest`` is a link to the same asset of the same package in a throwaway install."""</span>
+</span><span id="line-298">    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_is_throwaway</span><span class="p">(</span><span class="n">real</span> <span class="o">:=</span> <span class="n">dest</span><span class="o">.</span><span class="n">resolve</span><span class="p">()):</span>
+</span><span id="line-299">        <span class="k">return</span> <span class="kc">False</span>
+</span><span id="line-300">    <span class="n">package</span> <span class="o">=</span> <span class="n">_package_of</span><span class="p">(</span><span class="n">src</span><span class="p">)</span>
+</span><span id="line-301">    <span class="k">return</span> <span class="n">package</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">package</span><span class="p">,</span> <span class="n">src</span><span class="o">.</span><span class="n">name</span><span class="p">)</span> <span class="o">==</span> <span class="p">(</span><span class="n">_package_of</span><span class="p">(</span><span class="n">real</span><span class="p">),</span> <span class="n">real</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+</span><span id="line-302">
+</span><span id="line-303">
+</span><span id="line-304"><span class="k">def</span><span class="w"> </span><span class="nf">_remove</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-305"><span class="w">    </span><span class="sd">"""Remove a file, a link (never what it leads to) or a folder, read-only ones too."""</span>
+</span><span id="line-306">    <span class="k">if</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">):</span>
+</span><span id="line-307">        <span class="k">try</span><span class="p">:</span>
+</span><span id="line-308">            <span class="n">dest</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+</span><span id="line-309">        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+</span><span id="line-310">            <span class="n">os</span><span class="o">.</span><span class="n">rmdir</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span>  <span class="c1"># a junction on Windows</span>
+</span><span id="line-311">        <span class="k">return</span>
+</span><span id="line-312">    <span class="n">windows</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">name</span> <span class="o">==</span> <span class="s2">"nt"</span>  <span class="c1"># where a read-only file cannot be removed; elsewhere its</span>
+</span><span id="line-313">    <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>  <span class="c1"># folder decides, and a mode is shared with every hard link</span>
+</span><span id="line-314">        <span class="k">if</span> <span class="n">windows</span><span class="p">:</span>
+</span><span id="line-315">            <span class="n">dest</span><span class="o">.</span><span class="n">chmod</span><span class="p">(</span><span class="n">stat</span><span class="o">.</span><span class="n">S_IWRITE</span><span class="p">)</span>
+</span><span id="line-316">        <span class="n">dest</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+</span><span id="line-317">        <span class="k">return</span>
+</span><span id="line-318">    <span class="k">for</span> <span class="n">folder</span><span class="p">,</span> <span class="n">dirs</span><span class="p">,</span> <span class="n">names</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">walk</span><span class="p">(</span><span class="n">dest</span><span class="p">):</span>
+</span><span id="line-319">        <span class="n">dirs</span><span class="p">[:]</span> <span class="o">=</span> <span class="p">[</span><span class="n">d</span> <span class="k">for</span> <span class="n">d</span> <span class="ow">in</span> <span class="n">dirs</span> <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">d</span><span class="p">))]</span>
+</span><span id="line-320">        <span class="n">os</span><span class="o">.</span><span class="n">chmod</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_IRWXU</span><span class="p">)</span>
+</span><span id="line-321">        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span> <span class="k">if</span> <span class="n">windows</span><span class="p">):</span>
+</span><span id="line-322">            <span class="k">if</span> <span class="ow">not</span> <span class="n">file</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
+</span><span id="line-323">                <span class="n">file</span><span class="o">.</span><span class="n">chmod</span><span class="p">(</span><span class="n">stat</span><span class="o">.</span><span class="n">S_IWRITE</span><span class="p">)</span>
+</span><span id="line-324">    <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span>
+</span><span id="line-325">
+</span><span id="line-326">
+</span><span id="line-327"><span class="k">def</span><span class="w"> </span><span class="nf">_build</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">link</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-328"><span class="w">    </span><span class="sd">"""Link ``src`` at the free path ``dest`` (a copy where symlinks are unavailable, or</span>
+</span><span id="line-329"><span class="sd">    when ``link`` is false). Returns the method."""</span>
+</span><span id="line-330">    <span class="k">if</span> <span class="n">link</span><span class="p">:</span>
+</span><span id="line-331">        <span class="k">try</span><span class="p">:</span>
+</span><span id="line-332">            <span class="n">os</span><span class="o">.</span><span class="n">symlink</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">target_is_directory</span><span class="o">=</span><span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">())</span>
+</span><span id="line-333">            <span class="k">return</span> <span class="s2">"symlink"</span>
+</span><span id="line-334">        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">NotImplementedError</span><span class="p">):</span>
+</span><span id="line-335">            <span class="k">pass</span>
+</span><span id="line-336">    <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+</span><span id="line-337">        <span class="n">shutil</span><span class="o">.</span><span class="n">copytree</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">ignore</span><span class="o">=</span><span class="n">_left_out</span><span class="p">)</span>
+</span><span id="line-338">    <span class="k">else</span><span class="p">:</span>
+</span><span id="line-339">        <span class="n">shutil</span><span class="o">.</span><span class="n">copy2</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">)</span>
+</span><span id="line-340">    <span class="k">return</span> <span class="s2">"copy"</span>
+</span><span id="line-341">
+</span><span id="line-342">
+</span><span id="line-343"><span class="k">def</span><span class="w"> </span><span class="nf">_place</span><span class="p">(</span><span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">link</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-344"><span class="w">    </span><span class="sd">"""Put ``src`` at ``dest``, as :func:`_build` does. It is built beside ``dest`` and</span>
+</span><span id="line-345"><span class="sd">    swapped in, so that a failure leaves what was there. Returns the method."""</span>
+</span><span id="line-346">    <span class="n">dest</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="line-347">    <span class="n">tag</span> <span class="o">=</span> <span class="n">uuid</span><span class="o">.</span><span class="n">uuid4</span><span class="p">()</span><span class="o">.</span><span class="n">hex</span><span class="p">[:</span><span class="mi">8</span><span class="p">]</span>
+</span><span id="line-348">    <span class="n">fresh</span> <span class="o">=</span> <span class="n">dest</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">dest</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.skill-new-</span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="line-349">    <span class="n">old</span> <span class="o">=</span> <span class="n">dest</span><span class="o">.</span><span class="n">with_name</span><span class="p">(</span><span class="sa">f</span><span class="s2">".</span><span class="si">{</span><span class="n">dest</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">.skill-old-</span><span class="si">{</span><span class="n">tag</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="line-350">    <span class="k">try</span><span class="p">:</span>
+</span><span id="line-351">        <span class="n">method</span> <span class="o">=</span> <span class="n">_build</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">fresh</span><span class="p">,</span> <span class="n">link</span><span class="o">=</span><span class="n">link</span><span class="p">)</span>
+</span><span id="line-352">        <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"copy"</span> <span class="ow">and</span> <span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+</span><span id="line-353">            <span class="n">_mark</span><span class="p">(</span><span class="n">fresh</span><span class="p">,</span> <span class="n">src</span><span class="p">)</span>
+</span><span id="line-354">        <span class="n">replaced</span> <span class="o">=</span> <span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">or</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span>
+</span><span id="line-355">        <span class="k">if</span> <span class="n">replaced</span><span class="p">:</span>
+</span><span id="line-356">            <span class="n">os</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">old</span><span class="p">)</span>
+</span><span id="line-357">        <span class="k">try</span><span class="p">:</span>
+</span><span id="line-358">            <span class="n">os</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">fresh</span><span class="p">,</span> <span class="n">dest</span><span class="p">)</span>
+</span><span id="line-359">        <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+</span><span id="line-360">            <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_ours</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">):</span>  <span class="c1"># (another process may have placed it just now)</span>
+</span><span id="line-361">                <span class="k">if</span> <span class="n">replaced</span><span class="p">:</span>
+</span><span id="line-362">                    <span class="n">_put_back</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">dest</span><span class="p">)</span>
+</span><span id="line-363">                <span class="k">raise</span>
+</span><span id="line-364">            <span class="n">_remove</span><span class="p">(</span><span class="n">fresh</span><span class="p">)</span>
+</span><span id="line-365">    <span class="k">except</span> <span class="ne">BaseException</span><span class="p">:</span>
+</span><span id="line-366">        <span class="k">if</span> <span class="n">fresh</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">or</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">fresh</span><span class="p">):</span>
+</span><span id="line-367">            <span class="n">_remove</span><span class="p">(</span><span class="n">fresh</span><span class="p">)</span>
+</span><span id="line-368">        <span class="k">raise</span>
+</span><span id="line-369">    <span class="c1"># In place: what fails from here on is no failure to install.</span>
+</span><span id="line-370">    <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>  <span class="c1"># its marker stands beside it</span>
+</span><span id="line-371">        <span class="k">if</span> <span class="n">method</span> <span class="o">==</span> <span class="s2">"copy"</span><span class="p">:</span>
+</span><span id="line-372">            <span class="n">_tidy</span><span class="p">(</span><span class="n">_mark</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">)</span>
+</span><span id="line-373">        <span class="k">else</span><span class="p">:</span>
+</span><span id="line-374">            <span class="n">_tidy</span><span class="p">(</span><span class="k">lambda</span> <span class="n">path</span><span class="p">:</span> <span class="n">path</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span> <span class="n">_marker_path</span><span class="p">(</span><span class="n">dest</span><span class="p">))</span>
+</span><span id="line-375">    <span class="k">if</span> <span class="n">replaced</span><span class="p">:</span>
+</span><span id="line-376">        <span class="n">_tidy</span><span class="p">(</span><span class="n">_remove</span><span class="p">,</span> <span class="n">old</span><span class="p">)</span>
+</span><span id="line-377">    <span class="k">return</span> <span class="n">method</span>
+</span><span id="line-378">
+</span><span id="line-379">
+</span><span id="line-380"><span class="k">def</span><span class="w"> </span><span class="nf">_put_back</span><span class="p">(</span><span class="n">old</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-381">    <span class="k">try</span><span class="p">:</span>
+</span><span id="line-382">        <span class="n">os</span><span class="o">.</span><span class="n">rename</span><span class="p">(</span><span class="n">old</span><span class="p">,</span> <span class="n">dest</span><span class="p">)</span>
+</span><span id="line-383">    <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+</span><span id="line-384">        <span class="k">raise</span> <span class="ne">OSError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"what was at </span><span class="si">{</span><span class="n">dest</span><span class="si">}</span><span class="s2"> is now at </span><span class="si">{</span><span class="n">old</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="nn">error</span>
+</span><span id="line-385">
+</span><span id="line-386">
+</span><span id="line-387"><span class="k">def</span><span class="w"> </span><span class="nf">_tidy</span><span class="p">(</span><span class="n">action</span><span class="p">:</span> <span class="n">Callable</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-388"><span class="w">    </span><span class="sd">"""Do ``action`` on ``path``; a failure is a warning."""</span>
+</span><span id="line-389">    <span class="k">try</span><span class="p">:</span>
+</span><span id="line-390">        <span class="n">action</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">)</span>
+</span><span id="line-391">    <span class="k">except</span> <span class="ne">OSError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+</span><span id="line-392">        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"installed, but </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2"> was left behind: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+</span><span id="line-393">
+</span><span id="line-394">
+</span><span id="line-395"><span class="k">def</span><span class="w"> </span><span class="nf">_found</span><span class="p">(</span><span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">ours</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-396"><span class="w">    </span><span class="sd">"""What is at ``dest`` before anything is placed: ``""`` (nothing), ``"link"`` (a</span>
+</span><span id="line-397"><span class="sd">    symlink, to the source or elsewhere, dangling included), ``"copy"`` (a faithful copy</span>
+</span><span id="line-398"><span class="sd">    of the source) or ``"other"`` (a different file or folder) (addaix/skill#51)."""</span>
+</span><span id="line-399">    <span class="k">if</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">):</span>
+</span><span id="line-400">        <span class="k">return</span> <span class="s2">"link"</span>
+</span><span id="line-401">    <span class="k">if</span> <span class="ow">not</span> <span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+</span><span id="line-402">        <span class="k">return</span> <span class="s2">""</span>
+</span><span id="line-403">    <span class="k">return</span> <span class="s2">"copy"</span> <span class="k">if</span> <span class="n">ours</span> <span class="k">else</span> <span class="s2">"other"</span>
+</span><span id="line-404">
+</span><span id="line-405">
 <div class="viewcode-block" id="install_bundled">
 <a class="viewcode-back" href="../../_autosummary/skill.bundled.html#skill.bundled.install_bundled">[docs]</a>
-</span><span id="line-139"><span class="k">def</span><span class="w"> </span><span class="nf">install_bundled</span><span class="p">(</span>
-</span><span id="line-140">    <span class="n">source_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
-</span><span id="line-141">    <span class="o">*</span><span class="p">,</span>
-</span><span id="line-142">    <span class="n">homes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-143">    <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-144">    <span class="n">dry_run</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-145">    <span class="n">only</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-</span><span id="line-146">    <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-</span><span id="line-147"><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
-</span><span id="line-148"><span class="w">    </span><span class="sd">"""Install a package's bundled skills and agents into each Claude home.</span>
-</span><span id="line-149">
-</span><span id="line-150"><span class="sd">    ``source_dir`` holds ``skills/&lt;name&gt;/`` directories and/or ``agents/&lt;name&gt;.md`` files</span>
-</span><span id="line-151"><span class="sd">    (a package's ``data`` folder). ``homes`` defaults to :func:`claude_homes`. ``only``</span>
-</span><span id="line-152"><span class="sd">    names the assets to install (default: all); an unknown name raises ``ValueError``.</span>
-</span><span id="line-153"><span class="sd">    ``copy`` places copies instead of links (a link is the default, so upgrading the</span>
-</span><span id="line-154"><span class="sd">    package upgrades the skill; a copy is also what happens where symlinks fail).</span>
-</span><span id="line-155"><span class="sd">    Returns one row per (home, asset) with these keys:</span>
-</span><span id="line-156">
-</span><span id="line-157"><span class="sd">    - ``home``, ``name``: where and which asset;</span>
-</span><span id="line-158"><span class="sd">    - ``kind``: ``"skill"`` or ``"agent"``;</span>
-</span><span id="line-159"><span class="sd">    - ``source``: the path the asset is installed from;</span>
-</span><span id="line-160"><span class="sd">    - ``destination``: the path it is (or would be) installed to;</span>
-</span><span id="line-161"><span class="sd">    - ``found``: what was at ``destination`` before: ``""`` (nothing), ``"link"`` (a</span>
-</span><span id="line-162"><span class="sd">      symlink, to the source or elsewhere), ``"copy"`` (a faithful copy of the source)</span>
-</span><span id="line-163"><span class="sd">      or ``"other"`` (different content), so a caller can say *which* conflict it is;</span>
-</span><span id="line-164"><span class="sd">    - ``action``: one of</span>
-</span><span id="line-165">
-</span><span id="line-166"><span class="sd">      - ``"ok"``: already installed (a link to the source, or an identical copy);</span>
-</span><span id="line-167"><span class="sd">      - ``"install"``: installed now (or would be, under ``dry_run``);</span>
-</span><span id="line-168"><span class="sd">      - ``"conflict"``: something else is at that name; left alone unless ``force``.</span>
-</span><span id="line-169"><span class="sd">        A dangling link at that name (its target gone) is not a conflict: it is replaced.</span>
-</span><span id="line-170">
-</span><span id="line-171"><span class="sd">    - ``method``: ``"symlink"`` or ``"copy"``; empty when nothing was placed (``ok``,</span>
-</span><span id="line-172"><span class="sd">      ``conflict``, ``dry_run``);</span>
-</span><span id="line-173"><span class="sd">    - ``reason``: a short phrase: ``not present``, ``already linked``, ``replacing``</span>
-</span><span id="line-174"><span class="sd">      (something was there and is replaced), ``identical copy`` or ``something else there``.</span>
-</span><span id="line-175">
-</span><span id="line-176"><span class="sd">    ``source_dir`` may be relative: it is resolved first, so links point at the real</span>
-</span><span id="line-177"><span class="sd">    source whatever the current directory is later.</span>
-</span><span id="line-178">
-</span><span id="line-179"><span class="sd">    &gt;&gt;&gt; install_bundled("/no/such/folder", homes=["/tmp/never-used"])</span>
-</span><span id="line-180"><span class="sd">    []</span>
-</span><span id="line-181"><span class="sd">    """</span>
-</span><span id="line-182">    <span class="n">source_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">source_dir</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
-</span><span id="line-183">    <span class="n">homes</span> <span class="o">=</span> <span class="p">[</span>
-</span><span id="line-184">        <span class="n">Path</span><span class="p">(</span><span class="n">h</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="p">(</span><span class="n">homes</span> <span class="k">if</span> <span class="n">homes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">claude_homes</span><span class="p">())</span>
-</span><span id="line-185">    <span class="p">]</span>
-</span><span id="line-186">    <span class="n">assets</span> <span class="o">=</span> <span class="p">[(</span><span class="n">src</span><span class="p">,</span> <span class="n">rel</span><span class="p">,</span> <span class="n">_asset_name</span><span class="p">(</span><span class="n">src</span><span class="p">))</span> <span class="k">for</span> <span class="n">src</span><span class="p">,</span> <span class="n">rel</span> <span class="ow">in</span> <span class="n">_assets</span><span class="p">(</span><span class="n">source_dir</span><span class="p">)]</span>
-</span><span id="line-187">    <span class="k">if</span> <span class="n">only</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-188">        <span class="n">wanted</span> <span class="o">=</span> <span class="p">[</span><span class="n">only</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">only</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">only</span><span class="p">)</span>
-</span><span id="line-189">        <span class="n">known</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">assets</span><span class="p">}</span>
-</span><span id="line-190">        <span class="n">unknown</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">wanted</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">known</span><span class="p">]</span>
-</span><span id="line-191">        <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
-</span><span id="line-192">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-</span><span id="line-193">                <span class="sa">f</span><span class="s2">"no bundled asset named </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">repr</span><span class="p">,</span><span class="w"> </span><span class="n">unknown</span><span class="p">))</span><span class="si">}</span><span class="s2">; "</span>
-</span><span id="line-194">                <span class="sa">f</span><span class="s2">"available: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">known</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
-</span><span id="line-195">            <span class="p">)</span>
-</span><span id="line-196">        <span class="n">assets</span> <span class="o">=</span> <span class="p">[</span><span class="n">a</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">assets</span> <span class="k">if</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="ow">in</span> <span class="nb">set</span><span class="p">(</span><span class="n">wanted</span><span class="p">)]</span>
-</span><span id="line-197">    <span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-</span><span id="line-198">    <span class="k">for</span> <span class="n">home</span> <span class="ow">in</span> <span class="n">homes</span><span class="p">:</span>
-</span><span id="line-199">        <span class="k">for</span> <span class="n">src</span><span class="p">,</span> <span class="n">rel</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">assets</span><span class="p">:</span>
-</span><span id="line-200">            <span class="n">dest</span> <span class="o">=</span> <span class="n">home</span> <span class="o">/</span> <span class="n">rel</span>
-</span><span id="line-201">            <span class="n">exists</span> <span class="o">=</span> <span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">or</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span>
-</span><span id="line-202">            <span class="n">ours</span> <span class="o">=</span> <span class="n">_is_ours</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">)</span>
-</span><span id="line-203">            <span class="n">found</span> <span class="o">=</span> <span class="n">_found</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">ours</span><span class="o">=</span><span class="n">ours</span><span class="p">)</span>
-</span><span id="line-204">            <span class="k">if</span> <span class="n">ours</span><span class="p">:</span>
-</span><span id="line-205">                <span class="n">action</span> <span class="o">=</span> <span class="s2">"ok"</span>
-</span><span id="line-206">                <span class="n">reason</span> <span class="o">=</span> <span class="s2">"already linked"</span> <span class="k">if</span> <span class="n">dest</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">()</span> <span class="k">else</span> <span class="s2">"identical copy"</span>
-</span><span id="line-207">            <span class="k">else</span><span class="p">:</span>
-</span><span id="line-208">                <span class="n">replaceable</span> <span class="o">=</span> <span class="n">force</span> <span class="ow">or</span> <span class="n">_is_dangling</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span>
-</span><span id="line-209">                <span class="k">if</span> <span class="n">exists</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">replaceable</span><span class="p">:</span>
-</span><span id="line-210">                    <span class="n">action</span><span class="p">,</span> <span class="n">reason</span> <span class="o">=</span> <span class="s2">"conflict"</span><span class="p">,</span> <span class="s2">"something else there"</span>
-</span><span id="line-211">                <span class="k">else</span><span class="p">:</span>
-</span><span id="line-212">                    <span class="n">action</span> <span class="o">=</span> <span class="s2">"install"</span>
-</span><span id="line-213">                    <span class="n">reason</span> <span class="o">=</span> <span class="s2">"replacing"</span> <span class="k">if</span> <span class="n">exists</span> <span class="k">else</span> <span class="s2">"not present"</span>
-</span><span id="line-214">            <span class="n">row</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="line-215">                <span class="s2">"home"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">home</span><span class="p">),</span>
-</span><span id="line-216">                <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
-</span><span id="line-217">                <span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"skill"</span> <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="s2">"agent"</span><span class="p">,</span>
-</span><span id="line-218">                <span class="s2">"action"</span><span class="p">:</span> <span class="n">action</span><span class="p">,</span>
-</span><span id="line-219">                <span class="s2">"source"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">src</span><span class="p">),</span>
-</span><span id="line-220">                <span class="s2">"destination"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">dest</span><span class="p">),</span>
-</span><span id="line-221">                <span class="s2">"found"</span><span class="p">:</span> <span class="n">found</span><span class="p">,</span>
-</span><span id="line-222">                <span class="s2">"method"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span>
-</span><span id="line-223">                <span class="s2">"reason"</span><span class="p">:</span> <span class="n">reason</span><span class="p">,</span>
-</span><span id="line-224">            <span class="p">}</span>
-</span><span id="line-225">            <span class="k">if</span> <span class="n">action</span> <span class="o">==</span> <span class="s2">"install"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">dry_run</span><span class="p">:</span>
-</span><span id="line-226">                <span class="k">if</span> <span class="n">exists</span><span class="p">:</span>
-</span><span id="line-227">                    <span class="n">_remove</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span>
-</span><span id="line-228">                <span class="n">row</span><span class="p">[</span><span class="s2">"method"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_place</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">link</span><span class="o">=</span><span class="ow">not</span> <span class="n">copy</span><span class="p">)</span>
-</span><span id="line-229">            <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
-</span><span id="line-230">    <span class="k">return</span> <span class="n">rows</span></div>
+</span><span id="line-406"><span class="k">def</span><span class="w"> </span><span class="nf">install_bundled</span><span class="p">(</span>
+</span><span id="line-407">    <span class="n">source_dir</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">,</span>
+</span><span id="line-408">    <span class="o">*</span><span class="p">,</span>
+</span><span id="line-409">    <span class="n">homes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="n">Path</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-410">    <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-411">    <span class="n">dry_run</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-412">    <span class="n">only</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="line-413">    <span class="n">copy</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+</span><span id="line-414"><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]:</span>
+</span><span id="line-415"><span class="w">    </span><span class="sd">"""Install a package's bundled skills and agents into each Claude home.</span>
+</span><span id="line-416">
+</span><span id="line-417"><span class="sd">    ``source_dir`` holds ``skills/&lt;name&gt;/`` directories and/or ``agents/&lt;name&gt;.md`` files</span>
+</span><span id="line-418"><span class="sd">    (a package's ``data`` folder). ``homes`` defaults to :func:`claude_homes`. ``only``</span>
+</span><span id="line-419"><span class="sd">    names the assets to install (default: all); an unknown name raises ``ValueError``.</span>
+</span><span id="line-420"><span class="sd">    ``copy`` places copies instead of links (a link is the default, so upgrading the</span>
+</span><span id="line-421"><span class="sd">    package upgrades the skill; a copy is also what happens where symlinks fail, and when</span>
+</span><span id="line-422"><span class="sd">    the package runs from a throwaway install, such as ``uvx``, whose files go away).</span>
+</span><span id="line-423"><span class="sd">    A copy placed here is replaced when the package's skill changed, without ``force``,</span>
+</span><span id="line-424"><span class="sd">    as long as nobody edited it.</span>
+</span><span id="line-425"><span class="sd">    Returns one row per (home, asset) with these keys:</span>
+</span><span id="line-426">
+</span><span id="line-427"><span class="sd">    - ``home``, ``name``: where and which asset;</span>
+</span><span id="line-428"><span class="sd">    - ``kind``: ``"skill"`` or ``"agent"``;</span>
+</span><span id="line-429"><span class="sd">    - ``source``: the path the asset is installed from;</span>
+</span><span id="line-430"><span class="sd">    - ``destination``: the path it is (or would be) installed to;</span>
+</span><span id="line-431"><span class="sd">    - ``found``: what was at ``destination`` before: ``""`` (nothing), ``"link"`` (a</span>
+</span><span id="line-432"><span class="sd">      symlink, to the source or elsewhere), ``"copy"`` (a faithful copy of the source)</span>
+</span><span id="line-433"><span class="sd">      or ``"other"`` (different content), so a caller can say *which* conflict it is;</span>
+</span><span id="line-434"><span class="sd">    - ``action``: one of</span>
+</span><span id="line-435">
+</span><span id="line-436"><span class="sd">      - ``"ok"``: already installed (a link to the source, or an identical copy; where a</span>
+</span><span id="line-437"><span class="sd">        copy is to be placed, a link is replaced by one);</span>
+</span><span id="line-438"><span class="sd">      - ``"install"``: installed now (or would be, under ``dry_run``);</span>
+</span><span id="line-439"><span class="sd">      - ``"conflict"``: something else is at that name; left alone unless ``force``.</span>
+</span><span id="line-440"><span class="sd">        A dangling link at that name (its target gone) is not a conflict: it is replaced.</span>
+</span><span id="line-441"><span class="sd">        Also what ``force`` does not change: a folder that holds the package itself, and</span>
+</span><span id="line-442"><span class="sd">        a home whose ``skills`` or ``agents`` is a link into a Python package's own data</span>
+</span><span id="line-443"><span class="sd">        folder, or into another git checkout where a real file or folder has that name;</span>
+</span><span id="line-444"><span class="sd">      - ``"error"``: it could not be looked at or placed; ``reason`` says why, a warning</span>
+</span><span id="line-445"><span class="sd">        is given, and the other assets go on.</span>
+</span><span id="line-446">
+</span><span id="line-447"><span class="sd">    - ``method``: ``"symlink"`` or ``"copy"``; empty when nothing was placed (``ok``,</span>
+</span><span id="line-448"><span class="sd">      ``conflict``, ``dry_run``);</span>
+</span><span id="line-449"><span class="sd">    - ``reason``: a short phrase: ``not present``, ``already linked``, ``replacing``</span>
+</span><span id="line-450"><span class="sd">      (something was there and is replaced), ``identical copy``, ``something else there``,</span>
+</span><span id="line-451"><span class="sd">      ``edited since it was installed``, or a sentence for the rarer cases above.</span>
+</span><span id="line-452">
+</span><span id="line-453"><span class="sd">    ``source_dir`` may be relative: it is resolved first, so links point at the real</span>
+</span><span id="line-454"><span class="sd">    source whatever the current directory is later.</span>
+</span><span id="line-455">
+</span><span id="line-456"><span class="sd">    &gt;&gt;&gt; install_bundled("/no/such/folder", homes=["/tmp/never-used"])</span>
+</span><span id="line-457"><span class="sd">    []</span>
+</span><span id="line-458"><span class="sd">    """</span>
+</span><span id="line-459">    <span class="n">source_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">source_dir</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
+</span><span id="line-460">    <span class="n">homes</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="line-461">        <span class="n">Path</span><span class="p">(</span><span class="n">h</span><span class="p">)</span><span class="o">.</span><span class="n">expanduser</span><span class="p">()</span> <span class="k">for</span> <span class="n">h</span> <span class="ow">in</span> <span class="p">(</span><span class="n">homes</span> <span class="k">if</span> <span class="n">homes</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">claude_homes</span><span class="p">())</span>
+</span><span id="line-462">    <span class="p">]</span>
+</span><span id="line-463">    <span class="n">assets</span> <span class="o">=</span> <span class="p">[(</span><span class="n">src</span><span class="p">,</span> <span class="n">rel</span><span class="p">,</span> <span class="n">_asset_name</span><span class="p">(</span><span class="n">src</span><span class="p">))</span> <span class="k">for</span> <span class="n">src</span><span class="p">,</span> <span class="n">rel</span> <span class="ow">in</span> <span class="n">_assets</span><span class="p">(</span><span class="n">source_dir</span><span class="p">)]</span>
+</span><span id="line-464">    <span class="k">if</span> <span class="n">only</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-465">        <span class="n">wanted</span> <span class="o">=</span> <span class="p">[</span><span class="n">only</span><span class="p">]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">only</span><span class="p">,</span> <span class="nb">str</span><span class="p">)</span> <span class="k">else</span> <span class="nb">list</span><span class="p">(</span><span class="n">only</span><span class="p">)</span>
+</span><span id="line-466">        <span class="n">known</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">assets</span><span class="p">}</span>
+</span><span id="line-467">        <span class="n">unknown</span> <span class="o">=</span> <span class="p">[</span><span class="n">n</span> <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="n">wanted</span> <span class="k">if</span> <span class="n">n</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">known</span><span class="p">]</span>
+</span><span id="line-468">        <span class="k">if</span> <span class="n">unknown</span><span class="p">:</span>
+</span><span id="line-469">            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+</span><span id="line-470">                <span class="sa">f</span><span class="s2">"no bundled asset named </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">repr</span><span class="p">,</span><span class="w"> </span><span class="n">unknown</span><span class="p">))</span><span class="si">}</span><span class="s2">; "</span>
+</span><span id="line-471">                <span class="sa">f</span><span class="s2">"available: </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">known</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="line-472">            <span class="p">)</span>
+</span><span id="line-473">        <span class="n">assets</span> <span class="o">=</span> <span class="p">[</span><span class="n">a</span> <span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">assets</span> <span class="k">if</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="ow">in</span> <span class="nb">set</span><span class="p">(</span><span class="n">wanted</span><span class="p">)]</span>
+</span><span id="line-474">    <span class="n">link</span> <span class="o">=</span> <span class="ow">not</span> <span class="n">copy</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_is_throwaway</span><span class="p">(</span><span class="n">source_dir</span><span class="p">)</span>
+</span><span id="line-475">    <span class="n">rows</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="line-476">    <span class="k">for</span> <span class="n">home</span> <span class="ow">in</span> <span class="n">homes</span><span class="p">:</span>
+</span><span id="line-477">        <span class="k">for</span> <span class="n">src</span><span class="p">,</span> <span class="n">rel</span><span class="p">,</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">assets</span><span class="p">:</span>
+</span><span id="line-478">            <span class="n">dest</span> <span class="o">=</span> <span class="n">home</span> <span class="o">/</span> <span class="n">rel</span>
+</span><span id="line-479">            <span class="n">row</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="line-480">                <span class="s2">"home"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">home</span><span class="p">),</span>
+</span><span id="line-481">                <span class="s2">"name"</span><span class="p">:</span> <span class="n">name</span><span class="p">,</span>
+</span><span id="line-482">                <span class="s2">"kind"</span><span class="p">:</span> <span class="s2">"skill"</span> <span class="k">if</span> <span class="n">src</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="k">else</span> <span class="s2">"agent"</span><span class="p">,</span>
+</span><span id="line-483">                <span class="s2">"action"</span><span class="p">:</span> <span class="s2">"error"</span><span class="p">,</span>
+</span><span id="line-484">                <span class="s2">"source"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">src</span><span class="p">),</span>
+</span><span id="line-485">                <span class="s2">"destination"</span><span class="p">:</span> <span class="nb">str</span><span class="p">(</span><span class="n">dest</span><span class="p">),</span>
+</span><span id="line-486">                <span class="s2">"found"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span>
+</span><span id="line-487">                <span class="s2">"method"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span>
+</span><span id="line-488">                <span class="s2">"reason"</span><span class="p">:</span> <span class="s2">""</span><span class="p">,</span>
+</span><span id="line-489">            <span class="p">}</span>
+</span><span id="line-490">            <span class="k">try</span><span class="p">:</span>
+</span><span id="line-491">                <span class="n">ours</span> <span class="o">=</span> <span class="n">_is_ours</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">)</span>
+</span><span id="line-492">                <span class="n">row</span><span class="p">[</span><span class="s2">"found"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_found</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">ours</span><span class="o">=</span><span class="n">ours</span><span class="p">)</span>
+</span><span id="line-493">                <span class="n">action</span><span class="p">,</span> <span class="n">row</span><span class="p">[</span><span class="s2">"reason"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_verdict</span><span class="p">(</span>
+</span><span id="line-494">                    <span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">home</span><span class="o">=</span><span class="n">home</span><span class="p">,</span> <span class="n">ours</span><span class="o">=</span><span class="n">ours</span><span class="p">,</span> <span class="n">force</span><span class="o">=</span><span class="n">force</span><span class="p">,</span> <span class="n">link</span><span class="o">=</span><span class="n">link</span>
+</span><span id="line-495">                <span class="p">)</span>
+</span><span id="line-496">                <span class="k">if</span> <span class="n">action</span> <span class="o">==</span> <span class="s2">"install"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">dry_run</span><span class="p">:</span>
+</span><span id="line-497">                    <span class="n">row</span><span class="p">[</span><span class="s2">"method"</span><span class="p">]</span> <span class="o">=</span> <span class="n">_place</span><span class="p">(</span><span class="n">src</span><span class="p">,</span> <span class="n">dest</span><span class="p">,</span> <span class="n">link</span><span class="o">=</span><span class="n">link</span><span class="p">)</span>
+</span><span id="line-498">                <span class="n">row</span><span class="p">[</span><span class="s2">"action"</span><span class="p">]</span> <span class="o">=</span> <span class="n">action</span>
+</span><span id="line-499">            <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">RuntimeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>  <span class="c1"># (a loop of links)</span>
+</span><span id="line-500">                <span class="n">row</span><span class="p">[</span><span class="s2">"reason"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
+</span><span id="line-501">                <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> not installed at </span><span class="si">{</span><span class="n">dest</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="line-502">            <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+</span><span id="line-503">    <span class="k">return</span> <span class="n">rows</span></div>
 
-</span><span id="line-231">
-</span><span id="line-232">
+</span><span id="line-504">
+</span><span id="line-505">
+</span><span id="line-506"><span class="k">def</span><span class="w"> </span><span class="nf">_verdict</span><span class="p">(</span>
+</span><span id="line-507">    <span class="n">src</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">dest</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">home</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">ours</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">force</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">link</span><span class="p">:</span> <span class="nb">bool</span>
+</span><span id="line-508"><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
+</span><span id="line-509"><span class="w">    </span><span class="sd">"""``(action, reason)`` for one asset, before anything is placed."""</span>
+</span><span id="line-510">    <span class="k">if</span> <span class="n">ours</span> <span class="ow">and</span> <span class="p">(</span><span class="n">link</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)):</span>
+</span><span id="line-511">        <span class="k">return</span> <span class="s2">"ok"</span><span class="p">,</span> <span class="s2">"already linked"</span> <span class="k">if</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="k">else</span> <span class="s2">"identical copy"</span>
+</span><span id="line-512">    <span class="n">elsewhere</span> <span class="o">=</span> <span class="n">_belongs_elsewhere</span><span class="p">(</span><span class="n">dest</span><span class="o">.</span><span class="n">parent</span><span class="p">,</span> <span class="n">home</span><span class="p">)</span>
+</span><span id="line-513">    <span class="k">if</span> <span class="n">elsewhere</span> <span class="o">==</span> <span class="s2">"package"</span><span class="p">:</span>
+</span><span id="line-514">        <span class="k">return</span> <span class="s2">"conflict"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dest</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2"> is a link into a package's own folder"</span>
+</span><span id="line-515">    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">dest</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">or</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)):</span>
+</span><span id="line-516">        <span class="k">return</span> <span class="s2">"install"</span><span class="p">,</span> <span class="s2">"not present"</span>
+</span><span id="line-517">    <span class="k">if</span> <span class="ow">not</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="ow">and</span> <span class="n">_holds</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">):</span>
+</span><span id="line-518">        <span class="k">return</span> <span class="s2">"conflict"</span><span class="p">,</span> <span class="s2">"the package itself is there"</span>
+</span><span id="line-519">    <span class="n">copied</span> <span class="o">=</span> <span class="n">_copied_state</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">)</span>
+</span><span id="line-520">    <span class="k">if</span> <span class="n">elsewhere</span> <span class="o">==</span> <span class="s2">"checkout"</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">_is_link</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="ow">and</span> <span class="n">copied</span> <span class="o">!=</span> <span class="s2">"ours"</span><span class="p">:</span>
+</span><span id="line-521">        <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">dest</span><span class="o">.</span><span class="n">parent</span><span class="si">}</span><span class="s2"> is a link into a git checkout that has its own"</span>
+</span><span id="line-522">        <span class="k">return</span> <span class="s2">"conflict"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">where</span><span class="si">}</span><span class="s2">; remove that one by hand if it may go"</span>
+</span><span id="line-523">    <span class="k">if</span> <span class="n">force</span> <span class="ow">or</span> <span class="n">ours</span> <span class="ow">or</span> <span class="n">copied</span> <span class="o">==</span> <span class="s2">"ours"</span> <span class="ow">or</span> <span class="n">_is_dangling</span><span class="p">(</span><span class="n">dest</span><span class="p">)</span> <span class="ow">or</span> <span class="n">_is_stale</span><span class="p">(</span><span class="n">dest</span><span class="p">,</span> <span class="n">src</span><span class="p">):</span>
+</span><span id="line-524">        <span class="k">return</span> <span class="s2">"install"</span><span class="p">,</span> <span class="s2">"replacing"</span>
+</span><span id="line-525">    <span class="k">if</span> <span class="n">copied</span> <span class="o">==</span> <span class="s2">"edited"</span><span class="p">:</span>
+</span><span id="line-526">        <span class="k">return</span> <span class="s2">"conflict"</span><span class="p">,</span> <span class="s2">"edited since it was installed"</span>
+</span><span id="line-527">    <span class="k">return</span> <span class="s2">"conflict"</span><span class="p">,</span> <span class="s2">"something else there"</span>
+</span><span id="line-528">
+</span><span id="line-529">
 <div class="viewcode-block" id="install_counts">
 <a class="viewcode-back" href="../../_autosummary/skill.bundled.html#skill.bundled.install_counts">[docs]</a>
-</span><span id="line-233"><span class="k">def</span><span class="w"> </span><span class="nf">install_counts</span><span class="p">(</span><span class="n">rows</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
-</span><span id="line-234"><span class="w">    </span><span class="sd">"""Totals of :func:`install_bundled` rows by action, always with all three keys.</span>
-</span><span id="line-235">
-</span><span id="line-236"><span class="sd">    &gt;&gt;&gt; install_counts([{"action": "ok"}, {"action": "install"}, {"action": "ok"}])</span>
-</span><span id="line-237"><span class="sd">    {'install': 1, 'ok': 2, 'conflict': 0}</span>
-</span><span id="line-238"><span class="sd">    """</span>
-</span><span id="line-239">    <span class="n">counts</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"install"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"ok"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"conflict"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
-</span><span id="line-240">    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
-</span><span id="line-241">        <span class="n">counts</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">"action"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"action"</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
-</span><span id="line-242">    <span class="k">return</span> <span class="n">counts</span></div>
+</span><span id="line-530"><span class="k">def</span><span class="w"> </span><span class="nf">install_counts</span><span class="p">(</span><span class="n">rows</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">dict</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">int</span><span class="p">]:</span>
+</span><span id="line-531"><span class="w">    </span><span class="sd">"""Totals of :func:`install_bundled` rows by action, always with these three keys</span>
+</span><span id="line-532"><span class="sd">    (and ``error`` when there is one).</span>
+</span><span id="line-533">
+</span><span id="line-534"><span class="sd">    &gt;&gt;&gt; install_counts([{"action": "ok"}, {"action": "install"}, {"action": "ok"}])</span>
+</span><span id="line-535"><span class="sd">    {'install': 1, 'ok': 2, 'conflict': 0}</span>
+</span><span id="line-536"><span class="sd">    """</span>
+</span><span id="line-537">    <span class="n">counts</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"install"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"ok"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"conflict"</span><span class="p">:</span> <span class="mi">0</span><span class="p">}</span>
+</span><span id="line-538">    <span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">rows</span><span class="p">:</span>
+</span><span id="line-539">        <span class="n">counts</span><span class="p">[</span><span class="n">row</span><span class="p">[</span><span class="s2">"action"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">row</span><span class="p">[</span><span class="s2">"action"</span><span class="p">],</span> <span class="mi">0</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span>
+</span><span id="line-540">    <span class="k">return</span> <span class="n">counts</span></div>
 
 </span></code></pre></div>
     </div></div>
@@ -448,7 +746,7 @@
 </footer>
     </div>
     
-    <script src="../../_static/documentation_options.js?v=f2b49961"></script>
+    <script src="../../_static/documentation_options.js?v=56cc1d78"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>

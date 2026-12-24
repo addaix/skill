@@ -25,10 +25,10 @@ runtime dependencies can copy this file instead of depending on `skill`.
 
 ### Functions
 
-| [`claude_homes`](#skill.bundled.claude_homes)()                                | Every Claude Code home on this machine: `~/.claude` and `~/.claude-*`.                                                   |
-|------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
-| [`install_bundled`](#skill.bundled.install_bundled)(source_dir, \*[, homes, ...]) | Install a package's bundled skills and agents into each Claude home.                                                     |
-| [`install_counts`](#skill.bundled.install_counts)(rows)                          | Totals of [`install_bundled()`](#skill.bundled.install_bundled) rows by action, always with all three keys. |
+| [`claude_homes`](#skill.bundled.claude_homes)()                                | Every Claude Code home on this machine: `~/.claude` and `~/.claude-*`.                                                                                     |
+|------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| [`install_bundled`](#skill.bundled.install_bundled)(source_dir, \*[, homes, ...]) | Install a package's bundled skills and agents into each Claude home.                                                                                       |
+| [`install_counts`](#skill.bundled.install_counts)(rows)                          | Totals of [`install_bundled()`](#skill.bundled.install_bundled) rows by action, always with these three keys (and `error` when there is one). |
 
 ### skill.bundled.claude_homes()
 
@@ -54,7 +54,10 @@ Install a package’s bundled skills and agents into each Claude home.
 (a package’s `data` folder). `homes` defaults to [`claude_homes()`](#skill.bundled.claude_homes). `only`
 names the assets to install (default: all); an unknown name raises `ValueError`.
 `copy` places copies instead of links (a link is the default, so upgrading the
-package upgrades the skill; a copy is also what happens where symlinks fail).
+package upgrades the skill; a copy is also what happens where symlinks fail, and when
+the package runs from a throwaway install, such as `uvx`, whose files go away).
+A copy placed here is replaced when the package’s skill changed, without `force`,
+as long as nobody edited it.
 Returns one row per (home, asset) with these keys:
 
 - `home`, `name`: where and which asset;
@@ -65,14 +68,21 @@ Returns one row per (home, asset) with these keys:
   symlink, to the source or elsewhere), `"copy"` (a faithful copy of the source)
   or `"other"` (different content), so a caller can say *which* conflict it is;
 - `action`: one of
-  - `"ok"`: already installed (a link to the source, or an identical copy);
+  - `"ok"`: already installed (a link to the source, or an identical copy; where a
+    copy is to be placed, a link is replaced by one);
   - `"install"`: installed now (or would be, under `dry_run`);
   - `"conflict"`: something else is at that name; left alone unless `force`.
     A dangling link at that name (its target gone) is not a conflict: it is replaced.
+    Also what `force` does not change: a folder that holds the package itself, and
+    a home whose `skills` or `agents` is a link into a Python package’s own data
+    folder, or into another git checkout where a real file or folder has that name;
+  - `"error"`: it could not be looked at or placed; `reason` says why, a warning
+    is given, and the other assets go on.
 - `method`: `"symlink"` or `"copy"`; empty when nothing was placed (`ok`,
   `conflict`, `dry_run`);
 - `reason`: a short phrase: `not present`, `already linked`, `replacing`
-  (something was there and is replaced), `identical copy` or `something else there`.
+  (something was there and is replaced), `identical copy`, `something else there`,
+  `edited since it was installed`, or a sentence for the rarer cases above.
 
 `source_dir` may be relative: it is resolved first, so links point at the real
 source whatever the current directory is later.
@@ -87,7 +97,8 @@ source whatever the current directory is later.
 
 ### skill.bundled.install_counts(rows)
 
-Totals of [`install_bundled()`](#skill.bundled.install_bundled) rows by action, always with all three keys.
+Totals of [`install_bundled()`](#skill.bundled.install_bundled) rows by action, always with these three keys
+(and `error` when there is one).
 
 ```pycon
 >>> install_counts([{"action": "ok"}, {"action": "install"}, {"action": "ok"}])
