@@ -20,7 +20,7 @@ from skill.overlay import _front_matter_end, mark_pattern, sha256_text, stamp, u
 from skill.stores import LocalSkillStore
 from skill.translate import translators
 from skill.util import ParsedKey, find_project_root
-from skill.config import load_config
+from skill.config import SkillConfig, load_config
 from skill.registry import Registry
 from skill.tree import file_digest, files_digest, tree_files
 from skill.util import INSTALL_MARKER as _INSTALL_MARKER
@@ -583,7 +583,8 @@ def _how_to_remove(
         state = _rules_file_state(path, skill, target=target, key=key)
         known = state != "foreign"
     if known:
-        return f"Remove it with uninstall({key!r}, agent_targets=[{target_name!r}])"
+        how = f"agent_targets=[{target_name!r}], scope='project'"
+        return f"Remove it with uninstall({key!r}, {how})"
     what = "that section" if target.appends else "it"
     return f"Delete {what} yourself if it is an older copy of this skill"
 
@@ -696,12 +697,44 @@ def _place(source: Path, target: Path, *, copy: bool, key, name: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+#: The settings an installer goes by when it is not told, and their values.
+_SETTINGS = {
+    "default_scope": ("project", "global"),
+    "install_method": ("symlink", "copy"),
+}
+
+
+def _setting(config: SkillConfig, name: str) -> str:
+    """The value of one of :data:`_SETTINGS` in ``config``, checked.
+
+    >>> _setting(SkillConfig(), "install_method")
+    'symlink'
+    >>> _setting(SkillConfig(install_method="link"), "install_method")
+    Traceback (most recent call last):
+    ...
+    ValueError: install_method in the skill config must be 'symlink' or 'copy', not 'link'
+    """
+    value, allowed = getattr(config, name), _SETTINGS[name]
+    if value not in allowed:
+        values = " or ".join(map(repr, allowed))
+        raise ValueError(f"{name} in the skill config must be {values}, not {value!r}")
+    return value
+
+
+def _scope(config: SkillConfig, scope: str | None, *, project_dir) -> str:
+    """The scope asked for: ``scope``, else the project when one is named, else the config's."""
+    if scope is None:
+        named = project_dir is not None
+        return "project" if named else _setting(config, "default_scope")
+    return scope
+
+
 def install(
     key: str,
     *,
     agent_targets: list[str] | None = None,
-    scope: str = "project",
-    copy: bool = False,
+    scope: str | None = None,
+    copy: bool | None = None,
     force: bool = False,
     project_dir: Path | str | None = None,
     store: LocalSkillStore | None = None,
@@ -717,10 +750,11 @@ def install(
         Canonical skill key (e.g., ``'owner/skill-name'``).
     agent_targets : list[str] | None
         Agent targets to install into. Defaults to config's ``default_agent_targets``.
-    scope : str
-        ``'project'`` (default) or ``'global'``.
-    copy : bool
-        If True, copy instead of symlink.
+    scope : str | None
+        ``'project'`` or ``'global'``. Defaults to ``'project'`` when ``project_dir`` is
+        given, else to config's ``default_scope``.
+    copy : bool | None
+        Copy (True) or symlink (False). Defaults to config's ``install_method``.
     force : bool
         If True, overwrite existing files/links. Without it, whatever this package did
         not install for the same skill, or was edited since, raises ``FileExistsError``,
@@ -746,6 +780,8 @@ def install(
 
     config = load_config()
     targets = agent_targets or config.default_agent_targets
+    scope = _scope(config, scope, project_dir=project_dir)
+    copy = _setting(config, "install_method") == "copy" if copy is None else copy
 
     if scope == "project":
         if project_dir is None:
@@ -986,8 +1022,8 @@ def install_from_package(
     distribution: str,
     *,
     agent_targets: list[str] | None = None,
-    scope: str = "project",
-    copy: bool = False,
+    scope: str | None = None,
+    copy: bool | None = None,
     force: bool = False,
     project_dir: Path | str | None = None,
 ) -> dict[str, dict[str, Path]]:
@@ -995,10 +1031,14 @@ def install_from_package(
 
     Finds them with :func:`find_package_skills`, validates each (an invalid skill is
     skipped with a warning), and links or copies it to every agent target. Returns
-    ``{skill_name: {agent_target: path}}``.
+    ``{skill_name: {agent_target: path}}``. ``agent_targets``, ``scope`` and ``copy``
+    default to the config, as in :func:`install`.
     """
     source = find_package_skills(distribution)
-    targets = agent_targets or load_config().default_agent_targets
+    config = load_config()
+    targets = agent_targets or config.default_agent_targets
+    scope = _scope(config, scope, project_dir=project_dir)
+    copy = _setting(config, "install_method") == "copy" if copy is None else copy
     if scope == "project":
         project_dir = Path(project_dir) if project_dir else find_project_root()
         if project_dir is None:
@@ -1054,13 +1094,14 @@ def uninstall(
     key: str,
     *,
     agent_targets: list[str] | None = None,
-    scope: str = "project",
+    scope: str | None = None,
     project_dir: Path | str | None = None,
     store: LocalSkillStore | None = None,
 ) -> dict[str, Path]:
     """Remove a skill's installation from agent target directories.
 
     Returns a dict mapping agent target names to the paths that were removed.
+    ``agent_targets`` and ``scope`` default to the config, as in :func:`install`.
 
     Hosts that share a folder (Codex, Cursor, Copilot, Gemini CLI and Cline all read
     ``<project>/.agents/skills``) share one installation, so removing it for one of
@@ -1079,6 +1120,7 @@ def uninstall(
     skill = store[key]
     config = load_config()
     targets = agent_targets or config.default_agent_targets
+    scope = _scope(config, scope, project_dir=project_dir)
 
     if scope == "project":
         if project_dir is None:
@@ -1332,7 +1374,7 @@ def link_skills(
     source: str,
     *,
     target: str = "",
-    copy: bool = False,
+    copy: bool | None = None,
     force: bool = False,
 ) -> dict[str, Path]:
     """Symlink (or copy) every skill found under ``source`` into ``target``.
@@ -1356,8 +1398,8 @@ def link_skills(
         A skills directory, or a project root containing skills.
     target : str
         Destination directory. Defaults to ``~/.claude/skills``.
-    copy : bool
-        If True, copy instead of symlink.
+    copy : bool | None
+        Copy (True) or symlink (False). Defaults to config's ``install_method``.
     force : bool
         If True, overwrite existing files/links at the destination.
     """
@@ -1376,6 +1418,8 @@ def link_skills(
             f"directory, or a directory already containing skills."
         )
 
+    if copy is None:
+        copy = _setting(load_config(), "install_method") == "copy"
     installed = {}
     for name, skill_dir in _iter_skill_dirs(source_path):
         skill, unreadable = _load_skill(skill_dir)

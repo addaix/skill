@@ -192,7 +192,7 @@ Each entry point should resolve to the object to register (an `AgentTarget` inst
 | `cline-rules` | `clinerules_md` | Yes | Project only |
 | `gemini-md` | `gemini_md` | Yes (appends) | Project only |
 
-Every host above now reads SKILL.md folders natively, so the translating targets are kept only for anyone who wants a rules file, or to uninstall one an earlier version of `skill` wrote (`uninstall(key, agent_targets=['cursor-rules'])`).
+Every host above now reads SKILL.md folders natively, so the translating targets are kept only for anyone who wants a rules file, or to uninstall one an earlier version of `skill` wrote (`uninstall(key, agent_targets=['cursor-rules'], scope='project')`).
 
 ### Translators
 
