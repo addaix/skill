@@ -1,5 +1,7 @@
 """Search facade: local keyword search + remote backend dispatch."""
 
+from itertools import chain, zip_longest
+
 from skill.base import SkillInfo
 from skill.stores import LocalSkillStore
 from skill.config import load_config
@@ -11,10 +13,19 @@ backends: Registry[SkillSource] = Registry("backends")
 """Registry of remote skill backends (e.g., github, local directories)."""
 
 
+_defaults_registered = False
+
+
 def _ensure_default_backends() -> None:
-    """Lazily register built-in backends on first use."""
-    if backends._entry_points_loaded:
+    """Register the built-in backends on first use, once: one deleted since stays so.
+
+    A plugin of the same name goes first.
+    """
+    global _defaults_registered
+    if _defaults_registered:
         return
+    _defaults_registered = True
+    backends._load_entry_points()
     if "github" not in backends._items:
         try:
             from skill.backends.github import GitHubSkillSource
@@ -83,10 +94,14 @@ def _search_remote(
     backend_names: list[str] | None = None,
     max_results: int = 10,
 ) -> list[SkillInfo]:
-    """Dispatch search to configured remote backends."""
+    """Dispatch search to configured remote backends, each for ``max_results``.
+
+    The answers are taken in turn, the first of each backend, then the second of each,
+    so that whoever cuts the list leaves none out for being asked last.
+    """
     _ensure_default_backends()
     config = load_config()
-    results = []
+    answers = []
 
     # Map backend names to their config enable flags
     _enable_flags = {
@@ -104,11 +119,12 @@ def _search_remote(
         if flag and not getattr(config, flag, True):
             continue
         try:
-            results.extend(source.search(query, max_results=max_results))
+            answers.append(list(source.search(query, max_results=max_results)))
         except Exception:
             pass  # Graceful degradation on network errors
 
-    return results[:max_results]
+    turns = chain.from_iterable(zip_longest(*answers))
+    return [info for info in turns if info is not None]
 
 
 def search(
