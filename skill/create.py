@@ -3,7 +3,13 @@
 from collections.abc import Callable
 from pathlib import Path
 
-from skill.base import Skill, SkillMeta, _load_skill, parse_frontmatter
+from skill.base import (
+    Skill,
+    SkillMeta,
+    _has_skill_md,
+    _load_skill,
+    parse_frontmatter,
+)
 from skill.stores import LocalSkillStore
 from skill.util import ParsedKey
 from skill.base import split_frontmatter
@@ -247,7 +253,7 @@ def validate(path_or_key: str, *, profile: str = "spec") -> list[str]:
     path = Path(path_or_key)
     if path.is_dir():
         skill_md = path / "SKILL.md"
-        if not skill_md.exists():
+        if not _has_skill_md(path):
             return [f"Missing SKILL.md in {path}"]
         skill, unreadable = _load_skill(path)
         try:
@@ -260,10 +266,12 @@ def validate(path_or_key: str, *, profile: str = "spec") -> list[str]:
         return _validate_skill(skill, profile=profile) + unsafe
     else:
         store = LocalSkillStore()
-        try:
-            skill = store[path_or_key]
-        except KeyError:
+        path = store._key_to_path(path_or_key)
+        if not _has_skill_md(path):
             return [f"Not a valid path or skill key: {path_or_key}"]
+        skill, unreadable = _load_skill(path)
+        if skill is None:
+            return [unreadable]
 
     return _validate_skill(skill, profile=profile)
 
@@ -313,6 +321,8 @@ def check_dependencies(
         try:
             if ParsedKey.from_string(dep) and dep not in store:
                 missing.append(dep)
+        except OSError:  # in a folder that may not be opened, or no name of a file
+            missing.append(dep)
         except (AttributeError, TypeError, ValueError):  # a number, a URL...
             no_keys.append(str(dep))
     issues = [f"Missing dependencies: {', '.join(missing)}"] if missing else []

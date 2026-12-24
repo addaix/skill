@@ -1,5 +1,7 @@
 """Core data model and SKILL.md parsing."""
 
+import warnings
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -296,6 +298,41 @@ def _has_skill_md(folder: Path) -> bool:
     return True
 
 
+def _skill_keys(root: Path) -> Iterator[str]:
+    """``owner/name`` of each skill folder under ``root``, in order; an owner's folder that may not be listed is skipped with a warning."""
+    if not root.exists():
+        return
+    for owner_dir in sorted(root.iterdir()):
+        if not owner_dir.is_dir():
+            continue
+        try:
+            skill_dirs = sorted(owner_dir.iterdir())
+        except OSError as error:
+            warnings.warn(
+                f"Skipping unreadable folder {owner_dir}: {error}", stacklevel=2
+            )
+            continue
+        for skill_dir in skill_dirs:
+            if _has_skill_md(skill_dir):
+                yield f"{owner_dir.name}/{skill_dir.name}"
+
+
+def _where(error: yaml.YAMLError, path: Path) -> str:
+    """`` (line N)``, the line of SKILL.md an error is about, or nothing when it names none."""
+    mark = getattr(error, "problem_mark", None)
+    if "end of stream" in str(
+        getattr(error, "problem", "")
+    ):  # an open quote: where it opens
+        mark = getattr(error, "context_mark", None) or mark
+    if mark is None:
+        return ""
+    text = (path / "SKILL.md").read_text(encoding="utf-8")
+    opening = (
+        text[: len(text) - len(text.lstrip())].count("\n") + 1
+    )  # up to the ``---``
+    return f" (line {opening + mark.line + 1})"
+
+
 def _load_skill(path: Path, *, only_to_show: bool = False) -> tuple[Skill | None, str]:
     """``(skill, "")`` for a skill directory, or ``(None, why)`` when its SKILL.md cannot be used.
 
@@ -306,15 +343,13 @@ def _load_skill(path: Path, *, only_to_show: bool = False) -> tuple[Skill | None
     >>> d = Path(tempfile.mkdtemp())
     >>> _ = (d / 'SKILL.md').write_text("---\\nname: x\\ndescription: Use when: asked\\n---\\nbody")
     >>> _load_skill(d)
-    (None, 'Frontmatter is not valid YAML: mapping values are not allowed here (its line 2)')
+    (None, 'Frontmatter is not valid YAML: mapping values are not allowed here (line 3)')
     """
     try:
         skill = Skill.from_path(path)
     except yaml.YAMLError as error:
-        mark = getattr(error, "problem_mark", None)
         what = getattr(error, "problem", None) or str(error).partition("\n")[0]
-        where = f" (its line {mark.line + 1})" if mark else ""
-        return None, f"Frontmatter is not valid YAML: {what}{where}"
+        return None, f"Frontmatter is not valid YAML: {what}{_where(error, path)}"
     except (OSError, ValueError) as error:  # ValueError: not UTF-8
         return None, f"SKILL.md cannot be read: {error}"
     if only_to_show:

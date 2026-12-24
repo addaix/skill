@@ -5,7 +5,7 @@ import warnings
 from collections.abc import MutableMapping, Iterator
 from pathlib import Path
 
-from skill.base import Skill, SkillInfo, _has_skill_md, _load_skill
+from skill.base import Skill, SkillInfo, _load_skill, _skill_keys
 from skill.config import skills_dir
 from skill.util import ParsedKey
 
@@ -79,14 +79,7 @@ class LocalSkillStore(MutableMapping):
             owner_dir.rmdir()
 
     def __iter__(self) -> Iterator[str]:
-        if not self.root.exists():
-            return
-        for owner_dir in sorted(self.root.iterdir()):
-            if not owner_dir.is_dir():
-                continue
-            for skill_dir in sorted(owner_dir.iterdir()):
-                if _has_skill_md(skill_dir):
-                    yield f"{owner_dir.name}/{skill_dir.name}"
+        return _skill_keys(self.root)
 
     def __len__(self) -> int:
         return sum(1 for _ in self)

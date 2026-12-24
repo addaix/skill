@@ -1090,10 +1090,14 @@ def _has_skills(directory: Path) -> bool:
     """Return True if ``directory`` contains at least one skill subdirectory."""
     if not directory.is_dir():
         return False
-    return any(
-        child.is_dir() and (child / _SKILL_MARKER).exists()
-        for child in directory.iterdir()
-    )
+
+    def is_skill(child: Path) -> bool:
+        try:
+            return child.is_dir() and (child / _SKILL_MARKER).exists()
+        except OSError:  # it may not be looked at: no sign of a skill
+            return False
+
+    return any(map(is_skill, directory.iterdir()))
 
 
 def _resolve_skills_source(source: Path) -> Path:
