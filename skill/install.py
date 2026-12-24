@@ -433,7 +433,9 @@ def _is_install_of(
             same_skill = (
                 marker.get("key") == key
                 if key is not None
-                else marker.get("key") is None and marker.get("name") == name
+                else marker.get("key") is None
+                and marker.get("name") == name
+                and marker.get("package") in (None, _package_of(source))
             )
             return same_skill and marker.get("digest") == files_digest(tree_files(dest))
     except OSError:

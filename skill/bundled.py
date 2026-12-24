@@ -57,6 +57,8 @@ NOISE_DIRS = frozenset(
         ".hg",
     }
 )
+#: Folders of a package that hold its skills; never the package itself.
+DATA_DIRS = {"data", "skills", "_skills", "agents"}
 #: Runs of path parts that mark a throwaway install (``uvx``, ``uv run --with``,
 #: ``pipx run``): a cache that is emptied one day, and every link into it with it.
 _THROWAWAY = (
@@ -114,23 +116,44 @@ def _is_link(path: Path) -> bool:
     )
 
 
+def _left_out(folder: str | Path, names: Iterable[str]) -> set[str]:
+    """Which entries of ``folder`` are neither compared nor copied: noise, and a link to
+    the folder itself or to one above it, which has no end."""
+    here = os.path.realpath(folder)
+    return {
+        name
+        for name in names
+        if name in NOISE_FILES
+        or name in NOISE_DIRS
+        or name.endswith((".pyc", ".pyo"))
+        or (
+            _is_link(path := Path(folder, name))
+            and f"{here}{os.sep}".startswith(f"{os.path.realpath(path)}{os.sep}")
+        )
+    }
+
+
 def _digest(path: Path, *, follow: bool = False) -> str:
     """One digest over a file, or over a folder's files and their names, noise left out.
 
     ``follow`` reads the folders that a package's own source links to, since a copy of it
-    holds their files; elsewhere such a link counts as an entry and is not entered.
+    holds their files; elsewhere such a link counts as an entry and is not entered. So
+    does a folder that cannot be read.
     """
     if path.is_file():
         return hashlib.sha256(path.read_bytes()).hexdigest()
     files = {}
-    for folder, dirs, names in os.walk(path, followlinks=follow):
-        dirs[:] = [d for d in dirs if d not in NOISE_DIRS]
+
+    def closed(error: OSError) -> None:
+        files[Path(error.filename).relative_to(path).as_posix()] = "closed"
+
+    for folder, dirs, names in os.walk(path, followlinks=follow, onerror=closed):
         linked = [] if follow else [d for d in dirs if _is_link(Path(folder, d))]
-        for name in names + linked:
-            if name not in NOISE_FILES and not name.endswith((".pyc", ".pyo")):
-                file = Path(folder, name)
-                rel = file.relative_to(path).as_posix()
-                files[rel] = "link" if name in linked else _digest(file)
+        dirs[:] = set(dirs) - _left_out(folder, dirs)
+        for name in {*names, *linked} - _left_out(folder, [*names, *linked]):
+            file = Path(folder, name)
+            rel = file.relative_to(path).as_posix()
+            files[rel] = "link" if name in linked else _digest(file)
     lines = "".join(f"{rel}\0{digest}\n" for rel, digest in sorted(files.items()))
     return hashlib.sha256(lines.encode("utf-8", "surrogateescape")).hexdigest()
 
@@ -144,19 +167,17 @@ def _is_ours(dest: Path, src: Path) -> bool:
 
 
 def _package_of(src: Path) -> str | None:
-    """The name of the import package that ships ``src``, None for a source outside any:
-    the outermost of the folders above it that hold an ``__init__.py`` without a gap.
+    """The name of the import package that ships ``src`` (``<package>/data/skills/<name>``
+    and the like), None for a source outside any: the nearest of the three folders above
+    it that has an ``__init__.py`` and is not itself a folder of data.
 
     >>> _package_of(Path("/nowhere/data/skills/demo")) is None
     True
     """
-    package = None
-    for folder in src.parents:
-        if (folder / "__init__.py").is_file():
-            package = folder.name
-        elif package is not None:
-            break
-    return package
+    for folder in src.parents[:3]:
+        if folder.name not in DATA_DIRS and (folder / "__init__.py").is_file():
+            return folder.name
+    return None
 
 
 def _marker_path(dest: Path) -> Path:
@@ -182,7 +203,7 @@ def _copied_state(dest: Path, src: Path) -> str:
     placed = (marker.get("key"), marker.get("name"), marker.get("package"))
     if placed != (None, _asset_name(src), package):
         return ""
-    if (dest / ".git").exists() and not (src / ".git").exists():
+    if any((dest / history).exists() for history in (".git", ".hg")):
         return "edited"
     return "ours" if marker.get("digest") == _digest(dest) else "edited"
 
@@ -235,9 +256,12 @@ def _belongs_elsewhere(folder: Path, home: Path) -> str:
 
 
 def _holds(a: Path, b: Path) -> bool:
-    """Whether one of two paths is, or lies in, the other."""
+    """Whether one of two existing paths is, or lies in, the other, however they are
+    spelled (some file systems ignore case)."""
     a, b = a.resolve(), b.resolve()
-    return a == b or a in b.parents or b in a.parents
+    return any(os.path.samefile(a, p) for p in (b, *b.parents)) or any(
+        os.path.samefile(b, p) for p in a.parents
+    )
 
 
 def _is_dangling(dest: Path) -> bool:
@@ -290,7 +314,7 @@ def _build(src: Path, dest: Path, *, link: bool) -> str:
         except (OSError, NotImplementedError):
             pass
     if src.is_dir():
-        shutil.copytree(src, dest)
+        shutil.copytree(src, dest, ignore=_left_out)
     else:
         shutil.copy2(src, dest)
     return "copy"
@@ -315,7 +339,7 @@ def _place(src: Path, dest: Path, *, link: bool = True) -> str:
         except BaseException:
             if not _is_ours(dest, src):  # (another process may have placed it just now)
                 if replaced:
-                    os.rename(old, dest)
+                    _put_back(old, dest)
                 raise
             _remove(fresh)
     except BaseException:
@@ -324,14 +348,20 @@ def _place(src: Path, dest: Path, *, link: bool = True) -> str:
         raise
     # In place: what fails from here on is no failure to install.
     if src.is_file():  # its marker stands beside it
-        _tidy(_mark, dest, src) if method == "copy" else _tidy(_unmark, dest)
+        if method == "copy":
+            _tidy(_mark, dest, src)
+        else:
+            _tidy(lambda path: path.unlink(missing_ok=True), _marker_path(dest))
     if replaced:
         _tidy(_remove, old)
     return method
 
 
-def _unmark(dest: Path) -> None:
-    _marker_path(dest).unlink(missing_ok=True)
+def _put_back(old: Path, dest: Path) -> None:
+    try:
+        os.rename(old, dest)
+    except OSError as error:
+        raise OSError(f"what was at {dest} is now at {old}: {error}") from error
 
 
 def _tidy(action: Callable, path: Path, *args) -> None:
@@ -339,7 +369,7 @@ def _tidy(action: Callable, path: Path, *args) -> None:
     try:
         action(path, *args)
     except OSError as error:
-        warnings.warn(f"installed, but {path} was left behind: {error}", stacklevel=5)
+        warnings.warn(f"installed, but {path} was left behind: {error}", stacklevel=4)
 
 
 def _found(dest: Path, *, ours: bool) -> str:
@@ -445,23 +475,12 @@ def install_bundled(
                 )
                 if action == "install" and not dry_run:
                     row["method"] = _place(src, dest, link=link)
-                elif action == "ok" and not dry_run:
-                    _adopt(dest, src)
                 row["action"] = action
             except (OSError, RuntimeError, ValueError) as error:  # (a loop of links)
                 row["reason"] = str(error)
                 warnings.warn(f"{name} not installed at {dest}: {error}", stacklevel=2)
             rows.append(row)
     return rows
-
-
-def _adopt(dest: Path, src: Path) -> None:
-    """Mark a faithful copy that has no marker (an earlier version left none), so that it
-    follows the package from now on."""
-    if _is_link(dest) or _holds(dest, src) or _package_of(src) is None:
-        return
-    if not _marker_path(dest).exists() or _copied_state(dest, src) == "edited":
-        _tidy(_mark, dest, src)
 
 
 def _verdict(

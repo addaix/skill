@@ -276,15 +276,13 @@ def test_copies_of_sources_outside_a_package_are_not_confused(home, tmp_path):
     assert (home / "skills/alpha/SKILL.md").read_text() == "a"
 
 
-def test_an_identical_copy_without_a_marker_follows_from_now_on(data, home):
+def test_an_identical_folder_without_a_marker_stays_the_users(data, home):
     shutil.copytree(data / "skills/alpha", home / "skills/alpha")
-    (home / "agents").mkdir()
-    shutil.copy(data / "agents/scout.md", home / "agents/scout.md")
-    install_bundled(data, homes=[home], dry_run=True)
+    assert actions(install_bundled(data, homes=[home], only="alpha")) == {"alpha": "ok"}
     assert not (home / "skills/alpha" / bundled.MARKER).exists()
-    assert set(actions(install_bundled(data, homes=[home])).values()) == {"ok"}
     write(data, "v2")
-    assert set(actions(install_bundled(data, homes=[home])).values()) == {"install"}
+    rows = install_bundled(data, homes=[home], only="alpha")
+    assert actions(rows) == {"alpha": "conflict"}
 
 
 def test_what_cannot_be_cleaned_up_is_a_warning(data, home, monkeypatch):
@@ -338,3 +336,96 @@ def test_another_process_that_was_faster_is_no_failure(data, home, monkeypatch):
     rows = install_bundled(data, homes=[home], copy=True, only="alpha")
     assert actions(rows) == {"alpha": "install"}
     assert leftovers(home) == []
+
+
+def test_a_checkout_behind_a_link_is_not_written_to(data, home, tmp_path):
+    """Its own identical folder is no copy of ours, now or after an update."""
+    checkout = tmp_path / "checkout"
+    (checkout / ".git").mkdir(parents=True)
+    shutil.copytree(data / "skills", checkout / "skills")
+    before = sorted(checkout.rglob("*"))
+    home.mkdir(exist_ok=True)
+    (home / "skills").symlink_to(checkout / "skills", target_is_directory=True)
+    install_bundled(data, homes=[home], only="alpha")
+    write(data, "v2")
+    install_bundled(data, homes=[home], only="alpha", force=True)
+    assert sorted(checkout.rglob("*")) == before
+    assert (checkout / "skills/alpha/SKILL.md").read_text() == "v1"
+
+
+def test_the_package_is_found_however_the_home_is_spelled(tmp_path):
+    home = tmp_path / "home"
+    data = package(home / "skills/alpha", "alpha_pkg")
+    if not (tmp_path / "HOME").exists():
+        pytest.skip("a file system that tells cases apart")
+    rows = install_bundled(data, homes=[tmp_path / "HOME"], force=True, only="alpha")
+    assert actions(rows) == {"alpha": "conflict"}
+    assert (data / "skills/alpha/SKILL.md").is_file()
+
+
+def test_the_package_name_is_not_that_of_a_data_folder(tmp_path):
+    src = tmp_path / "far/one/two/data/skills/alpha"
+    src.mkdir(parents=True)
+    for folder in ("far", "far/one/two/data", "far/one/two/data/skills"):
+        (tmp_path / folder / "__init__.py").write_text("")
+    assert bundled._package_of(src) is None
+    (tmp_path / "far/one/two/__init__.py").write_text("")
+    assert bundled._package_of(src) == "two"
+
+
+def test_linking_skills_leaves_another_packages_copy(data, home, tmp_path):
+    install_bundled(data, homes=[home], copy=True, only="alpha")
+    other = package(tmp_path / "other", "other_pkg", text="other")
+    with pytest.raises(FileExistsError):
+        _create_link(other / "skills/alpha", home / "skills/alpha", copy=True)
+    write(data, "v2")
+    _create_link(data / "skills/alpha", home / "skills/alpha", copy=True)
+    assert (home / "skills/alpha/SKILL.md").read_text() == "v2"
+
+
+@pytest.mark.skipif(os.name == "nt" or not os.geteuid(), reason="modes")
+def test_a_folder_that_cannot_be_read_counts_as_an_edit(data, home):
+    install_bundled(data, homes=[home], copy=True, only="alpha")
+    closed = home / "skills/alpha/mine"
+    closed.mkdir()
+    (closed / "notes").write_text("mine")
+    closed.chmod(0)
+    write(data, "v2")
+    rows = install_bundled(data, homes=[home], copy=True, only="alpha")
+    closed.chmod(0o700)
+    assert rows[0]["reason"] == "edited since it was installed"
+    assert (closed / "notes").read_text() == "mine"
+
+
+def test_links_of_a_package_to_its_own_folder_have_an_end(data, home):
+    for name in "abcdef":
+        (data / "skills/alpha" / name).symlink_to(".", target_is_directory=True)
+    for expected in ("install", "ok"):
+        rows = install_bundled(data, homes=[home], copy=True, only="alpha")
+        assert actions(rows) == {"alpha": expected}
+
+
+def test_a_second_run_writes_nothing(data, home):
+    for copy in (False, True):
+        install_bundled(data, homes=[home], copy=copy)
+        before = {p: p.lstat().st_mtime_ns for p in home.rglob("*")}
+        assert set(actions(install_bundled(data, homes=[home], copy=copy)).values()) == {
+            "ok"
+        }
+        assert {p: p.lstat().st_mtime_ns for p in home.rglob("*")} == before
+
+
+def test_what_was_there_is_named_when_it_cannot_be_put_back(data, home, monkeypatch):
+    install_bundled(data, homes=[home], copy=True, only="alpha")
+    write(data, "v2")
+    rename = os.rename
+
+    def taken(a, b):
+        if ".skill-old-" not in str(b):
+            raise OSError("in the way")
+        rename(a, b)
+
+    monkeypatch.setattr(os, "rename", taken)
+    with pytest.warns(UserWarning, match="is now at"):
+        rows = install_bundled(data, homes=[home], copy=True, only="alpha")
+    assert actions(rows) == {"alpha": "error"}
