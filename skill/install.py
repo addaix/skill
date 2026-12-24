@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import warnings
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -766,22 +767,26 @@ def find_package_skills(distribution: str) -> Path:
         ):
             names.append(top)
     names.append(distribution.replace("-", "_").lower())
-    for name in dict.fromkeys(names):
-        try:
-            spec = importlib.util.find_spec(name)
-        except (ImportError, ValueError):
-            continue
-        for location in (spec.submodule_search_locations or ()) if spec else ():
-            for subpath in PACKAGE_SKILLS_SUBPATHS:
-                candidate = Path(location, *subpath)
-                if _has_skills(candidate):
-                    return candidate
-    root = _editable_project_root(dist)
-    if root is not None:
-        for subpath in EDITABLE_SKILLS_SUBPATHS:
+
+    def candidates() -> Iterator[Path]:
+        for name in dict.fromkeys(names):
+            try:
+                spec = importlib.util.find_spec(name)
+            except (ImportError, ValueError):
+                continue
+            for location in (spec.submodule_search_locations or ()) if spec else ():
+                for subpath in PACKAGE_SKILLS_SUBPATHS:
+                    yield Path(location, *subpath)
+        root = _editable_project_root(dist)
+        for subpath in EDITABLE_SKILLS_SUBPATHS if root is not None else ():
             candidate = Path(root, *subpath)
-            if _has_skills(candidate) and _maps_skills_into_wheel(root, subpath):
-                return candidate
+            if _has_skills(candidate, if_closed=True) and _maps_skills_into_wheel(
+                root, subpath
+            ):
+                yield candidate
+
+    if (found := _first_with_skills(candidates)) is not None:
+        return found
     raise LookupError(
         f"Distribution {distribution!r} ships no skills (looked for "
         + ", ".join("<pkg>/" + "/".join(p) for p in PACKAGE_SKILLS_SUBPATHS)
@@ -1086,18 +1091,34 @@ def _remove_legacy_artifacts(
 _SKILL_MARKER = "SKILL.md"
 
 
-def _has_skills(directory: Path) -> bool:
-    """Return True if ``directory`` contains at least one skill subdirectory."""
+def _has_skills(directory: Path, *, if_closed: bool = False) -> bool:
+    """Return True if ``directory`` contains at least one skill subdirectory.
+
+    One that may not be looked at counts as ``if_closed``: give True for a folder that
+    holds skills by convention, so that whoever reads them says why they are skipped.
+    """
     if not directory.is_dir():
         return False
 
     def is_skill(child: Path) -> bool:
         try:
-            return child.is_dir() and (child / _SKILL_MARKER).exists()
-        except OSError:  # it may not be looked at: no sign of a skill
+            (child / _SKILL_MARKER).stat()
+        except (FileNotFoundError, NotADirectoryError):
             return False
+        except OSError:
+            return if_closed
+        return True
 
     return any(map(is_skill, directory.iterdir()))
+
+
+def _first_with_skills(folders: Callable[[], Iterable[Path]]) -> Path | None:
+    """The first of ``folders()`` with a skill that can be read, else the first with a closed folder, which is then reported."""
+    for if_closed in (False, True):
+        for folder in folders():
+            if _has_skills(folder, if_closed=if_closed):
+                return folder
+    return None
 
 
 def _resolve_skills_source(source: Path) -> Path:
@@ -1118,26 +1139,17 @@ def _resolve_skills_source(source: Path) -> Path:
     if _has_skills(source):
         return source
 
-    # 2. Canonical top-level skills/ (gh skill / npx skills layout)
-    top_level_skills = source / "skills"
-    if _has_skills(top_level_skills):
-        return top_level_skills
+    def conventional() -> Iterator[Path]:
+        # 2. Canonical top-level skills/ (gh skill / npx skills layout)
+        yield source / "skills"
+        # 3. .claude/skills convention
+        yield source / ".claude" / "skills"
+        # 4. {pkg}/data/skills convention (Python projects)
+        if (source / "pyproject.toml").exists():
+            # Infer package name from the directory name (common convention)
+            yield source / source.name.replace("-", "_") / "data" / "skills"
 
-    # 3. .claude/skills convention
-    claude_skills = source / ".claude" / "skills"
-    if _has_skills(claude_skills):
-        return claude_skills
-
-    # 4. {pkg}/data/skills convention (Python projects)
-    pyproject = source / "pyproject.toml"
-    if pyproject.exists():
-        # Infer package name from the directory name (common convention)
-        pkg_name = source.name.replace("-", "_")
-        pkg_skills = source / pkg_name / "data" / "skills"
-        if _has_skills(pkg_skills):
-            return pkg_skills
-
-    return source
+    return _first_with_skills(conventional) or source
 
 
 def _iter_skill_dirs(source: Path):
@@ -1148,7 +1160,7 @@ def _iter_skill_dirs(source: Path):
     if not source.is_dir():
         raise NotADirectoryError(f"Not a directory: {source}")
     for child in sorted(source.iterdir()):
-        if child.is_dir() and _has_skill_md(child):
+        if _has_skill_md(child):
             yield child.name, child
 
 

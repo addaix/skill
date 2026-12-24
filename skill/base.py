@@ -291,7 +291,7 @@ def _has_skill_md(folder: Path) -> bool:
     """Whether ``folder`` holds a SKILL.md, or may: one that may not be looked at counts, so that :func:`_load_skill` says so."""
     try:
         (folder / "SKILL.md").stat()
-    except (FileNotFoundError, NotADirectoryError):
+    except (FileNotFoundError, NotADirectoryError, ValueError):  # ValueError: no path
         return False
     except OSError:
         return True
@@ -317,20 +317,25 @@ def _skill_keys(root: Path) -> Iterator[str]:
                 yield f"{owner_dir.name}/{skill_dir.name}"
 
 
+#: YAML's words for what it sees only later: an open quote or bracket, a forgotten colon.
+_SEEN_LATE = re.compile(r"end of stream|<stream end>|could not find expected ':'")
+
+
 def _where(error: yaml.YAMLError, path: Path) -> str:
-    """`` (line N)``, the line of SKILL.md an error is about, or nothing when it names none."""
-    mark = getattr(error, "problem_mark", None)
-    if "end of stream" in str(
-        getattr(error, "problem", "")
-    ):  # an open quote: where it opens
-        mark = getattr(error, "context_mark", None) or mark
+    """`` (line N)``, the line of SKILL.md an error is about, or nothing when it names none.
+    A mistake inside brackets may be the bracket that is not closed: both lines are named."""
+    problem = str(getattr(error, "problem", ""))
+    mark, opened = (getattr(error, f"{m}_mark", None) for m in ("problem", "context"))
+    if _SEEN_LATE.search(problem):
+        mark, opened = opened or mark, None
     if mark is None:
         return ""
     text = (path / "SKILL.md").read_text(encoding="utf-8")
-    opening = (
-        text[: len(text) - len(text.lstrip())].count("\n") + 1
-    )  # up to the ``---``
-    return f" (line {opening + mark.line + 1})"
+    before = text[: len(text) - len(text.lstrip())].count("\n") + 2  # up to the ``---``
+    where = f"line {before + mark.line}"
+    if opened and opened.line != mark.line and problem.startswith("expected ',' or"):
+        where += f", in what opens on line {before + opened.line}"
+    return f" ({where})"
 
 
 def _load_skill(path: Path, *, only_to_show: bool = False) -> tuple[Skill | None, str]:
