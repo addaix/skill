@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import warnings
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -766,24 +767,26 @@ def find_package_skills(distribution: str) -> Path:
         ):
             names.append(top)
     names.append(distribution.replace("-", "_").lower())
-    for name in dict.fromkeys(names):
-        try:
-            spec = importlib.util.find_spec(name)
-        except (ImportError, ValueError):
-            continue
-        for location in (spec.submodule_search_locations or ()) if spec else ():
-            for subpath in PACKAGE_SKILLS_SUBPATHS:
-                candidate = Path(location, *subpath)
-                if _has_skills(candidate, if_closed=True):
-                    return candidate
-    root = _editable_project_root(dist)
-    if root is not None:
-        for subpath in EDITABLE_SKILLS_SUBPATHS:
+
+    def candidates() -> Iterator[Path]:
+        for name in dict.fromkeys(names):
+            try:
+                spec = importlib.util.find_spec(name)
+            except (ImportError, ValueError):
+                continue
+            for location in (spec.submodule_search_locations or ()) if spec else ():
+                for subpath in PACKAGE_SKILLS_SUBPATHS:
+                    yield Path(location, *subpath)
+        root = _editable_project_root(dist)
+        for subpath in EDITABLE_SKILLS_SUBPATHS if root is not None else ():
             candidate = Path(root, *subpath)
             if _has_skills(candidate, if_closed=True) and _maps_skills_into_wheel(
                 root, subpath
             ):
-                return candidate
+                yield candidate
+
+    if (found := _first_with_skills(candidates)) is not None:
+        return found
     raise LookupError(
         f"Distribution {distribution!r} ships no skills (looked for "
         + ", ".join("<pkg>/" + "/".join(p) for p in PACKAGE_SKILLS_SUBPATHS)
@@ -1109,6 +1112,15 @@ def _has_skills(directory: Path, *, if_closed: bool = False) -> bool:
     return any(map(is_skill, directory.iterdir()))
 
 
+def _first_with_skills(folders: Callable[[], Iterable[Path]]) -> Path | None:
+    """The first of ``folders()`` with a skill that can be read, else the first with a closed folder, which is then reported."""
+    for if_closed in (False, True):
+        for folder in folders():
+            if _has_skills(folder, if_closed=if_closed):
+                return folder
+    return None
+
+
 def _resolve_skills_source(source: Path) -> Path:
     """Find the actual skills directory given a path that might be a project root.
 
@@ -1127,21 +1139,17 @@ def _resolve_skills_source(source: Path) -> Path:
     if _has_skills(source):
         return source
 
-    # 2. Canonical top-level skills/ (gh skill / npx skills layout), 3. .claude/skills
-    conventional = [source / "skills", source / ".claude" / "skills"]
+    def conventional() -> Iterator[Path]:
+        # 2. Canonical top-level skills/ (gh skill / npx skills layout)
+        yield source / "skills"
+        # 3. .claude/skills convention
+        yield source / ".claude" / "skills"
+        # 4. {pkg}/data/skills convention (Python projects)
+        if (source / "pyproject.toml").exists():
+            # Infer package name from the directory name (common convention)
+            yield source / source.name.replace("-", "_") / "data" / "skills"
 
-    # 4. {pkg}/data/skills convention (Python projects)
-    if (source / "pyproject.toml").exists():
-        # Infer package name from the directory name (common convention)
-        pkg_name = source.name.replace("-", "_")
-        conventional.append(source / pkg_name / "data" / "skills")
-
-    for if_closed in (False, True):  # one with a skill that can be read comes first
-        for folder in conventional:
-            if _has_skills(folder, if_closed=if_closed):
-                return folder
-
-    return source
+    return _first_with_skills(conventional) or source
 
 
 def _iter_skill_dirs(source: Path):
@@ -1152,7 +1160,7 @@ def _iter_skill_dirs(source: Path):
     if not source.is_dir():
         raise NotADirectoryError(f"Not a directory: {source}")
     for child in sorted(source.iterdir()):
-        if child.is_dir() and _has_skill_md(child):
+        if _has_skill_md(child):
             yield child.name, child
 
 

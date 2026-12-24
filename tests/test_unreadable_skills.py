@@ -21,7 +21,8 @@ UNREADABLE = {  # nothing of it can be shown
     "a-tab": (b"---\nname: bad\n\tdescription: x\n---\nBody.\n", "not valid YAML.*line 3"),
     "open-quote": (b"\n\n---\nname: bad\ndescription: 'x\nmore: y\n---\nBody.\n", "not valid YAML.*line 5"),
     "open-bracket": (b"---\nname: bad\ndescription: x\ntags: [a, b\n---\nBody.\n", "not valid YAML.*line 4"),
-    "open-bracket-before-a-key": (b"---\nname: bad\ntags: [a, b\nmore: y\n---\nBody.\n", "not valid YAML.*line 3"),
+    "open-bracket-before-a-key": (b"---\nname: bad\ntags: [a, b\nmore: y\n---\nBody.\n", "not valid YAML.*line 4, in what opens on line 3"),
+    "in-a-list": (b"---\nname: bad\ntags: [\n  a,\n  b\n  c: d e: f,\n]\n---\nBody.\n", "not valid YAML.*line 6"),
     "no-colon": (b"---\nname: bad\ndescription x\nmore: y\n---\nBody.\n", "not valid YAML.*line 3"),
     "no-colon-at-the-end": (b"---\nname: bad\ndescription x\n---\nBody.\n", "not valid YAML.*line 3"),
     "not-a-mapping": (b"---\n- name\n- description\n---\nBody.\n", "mapping"),
@@ -159,6 +160,21 @@ def test_a_project_s_skills_that_can_be_read_come_before_closed_ones(closed, tmp
     target = tmp_path / "target"
     target.mkdir()
     assert sorted(link_skills(str(root), target=str(target), copy=True)) == ["closed", "greet"]
+
+
+def test_a_package_s_skills_that_can_be_read_come_before_closed_ones(closed, tmp_path, monkeypatch):
+    folder, close = closed
+    install_module = importlib.import_module("skill.install")
+    package = tmp_path / "lib" / "demoxyz"
+    (package / "data" / "skills" / "shut").mkdir(parents=True)
+    (package / "__init__.py").write_text("")
+    folder.rename(package / "_skills")
+    close(package / "data" / "skills" / "shut")
+    info = tmp_path / "lib" / "demoxyz-1.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text("Metadata-Version: 2.1\nName: demoxyz\nVersion: 1\n")
+    monkeypatch.syspath_prepend(str(tmp_path / "lib"))
+    assert install_module.find_package_skills("demoxyz") == package / "_skills"
 
 
 def test_a_project_whose_skills_are_all_closed_is_told_so(closed, tmp_path):
