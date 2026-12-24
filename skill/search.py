@@ -1,5 +1,7 @@
 """Search facade: local keyword search + remote backend dispatch."""
 
+from itertools import chain, zip_longest
+
 from skill.base import SkillInfo
 from skill.stores import LocalSkillStore
 from skill.config import load_config
@@ -11,10 +13,18 @@ backends: Registry[SkillSource] = Registry("backends")
 """Registry of remote skill backends (e.g., github, local directories)."""
 
 
+_defaults_registered = False
+
+
 def _ensure_default_backends() -> None:
-    """Lazily register built-in backends on first use."""
-    if backends._entry_points_loaded:
+    """Register the built-in backends on first use, once: one deleted since stays so.
+
+    A plugin of the same name goes first.
+    """
+    global _defaults_registered
+    if _defaults_registered:
         return
+    backends._load_entry_points()
     if "github" not in backends._items:
         try:
             from skill.backends.github import GitHubSkillSource
@@ -50,6 +60,7 @@ def _ensure_default_backends() -> None:
             backends.register("skillsdirectory", SkillsDirectorySource())
         except Exception:
             pass  # Requires SKILLSDIRECTORY_API_KEY
+    _defaults_registered = True  # last: another thread may be here at the same time
 
 
 def _search_local(
@@ -83,10 +94,14 @@ def _search_remote(
     backend_names: list[str] | None = None,
     max_results: int = 10,
 ) -> list[SkillInfo]:
-    """Dispatch search to configured remote backends."""
+    """Dispatch search to configured remote backends, each for ``max_results``.
+
+    The answers are taken in turn, the first of each backend, then the second of each,
+    so that whoever cuts the list keeps something of each, as far as the limit goes.
+    """
     _ensure_default_backends()
     config = load_config()
-    results = []
+    answers = []
 
     # Map backend names to their config enable flags
     _enable_flags = {
@@ -104,11 +119,12 @@ def _search_remote(
         if flag and not getattr(config, flag, True):
             continue
         try:
-            results.extend(source.search(query, max_results=max_results))
+            answers.append(list(source.search(query, max_results=max_results)))
         except Exception:
             pass  # Graceful degradation on network errors
 
-    return results[:max_results]
+    turns = chain.from_iterable(zip_longest(*answers))
+    return [info for info in turns if info is not None]
 
 
 def search(
@@ -121,7 +137,8 @@ def search(
     """Search for skills across local index and remote backends.
 
     With ``local_only=True``, only searches locally installed skills.
-    Otherwise, searches both local and remote, with local results first.
+    Otherwise, searches both local and remote, with local results first; those of the
+    remote backends are taken in turn.
 
     >>> isinstance(search('test', local_only=True, max_results=0), list)
     True
@@ -129,8 +146,7 @@ def search(
     results = _search_local(query, max_results=max_results)
 
     if not local_only and len(results) < max_results:
-        remaining = max_results - len(results)
-        remote = _search_remote(query, backend_names=backends, max_results=remaining)
+        remote = _search_remote(query, backend_names=backends, max_results=max_results)
         # Deduplicate by canonical_key
         seen = {r.canonical_key for r in results}
         for r in remote:
