@@ -13,7 +13,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-from skill.base import Skill
+from skill.base import Skill, _load_skill
 from skill.stores import LocalSkillStore
 from skill.translate import translators
 from skill.util import find_project_root
@@ -870,8 +870,8 @@ def install_from_package(
             )
     installed: dict[str, dict[str, Path]] = {}
     for name, skill_dir in _iter_skill_dirs(source):
-        skill = Skill.from_path(skill_dir)
-        issues = _validate_skill(skill)
+        skill, unreadable = _load_skill(skill_dir)
+        issues = [unreadable] if skill is None else _validate_skill(skill)
         if issues:
             warnings.warn(
                 f"Skipping invalid skill {name!r} at {skill_dir}: " + "; ".join(issues),
@@ -1246,8 +1246,8 @@ def link_skills(
 
     installed = {}
     for name, skill_dir in _iter_skill_dirs(source_path):
-        skill = Skill.from_path(skill_dir)
-        issues = _validate_skill(skill)
+        skill, unreadable = _load_skill(skill_dir)
+        issues = [unreadable] if skill is None else _validate_skill(skill)
         if issues:
             warnings.warn(
                 f"Skipping invalid skill {name!r} at {skill_dir}: " + "; ".join(issues),

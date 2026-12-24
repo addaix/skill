@@ -1,10 +1,11 @@
 """Backend protocols and local filesystem backend."""
 
+import warnings
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from skill.base import Skill, SkillInfo
+from skill.base import Skill, SkillInfo, _load_skill
 
 
 @runtime_checkable
@@ -103,7 +104,14 @@ class LocalDirSource:
         query_lower = query.lower()
         results = []
         for key in self:
-            skill = self[key]
+            path = self.root / key
+            skill, unreadable = _load_skill(path)
+            if skill is None:
+                warnings.warn(
+                    f"Skipping unreadable skill {key!r} at {path}: {unreadable}",
+                    stacklevel=2,
+                )
+                continue
             text = f"{skill.meta.name} {skill.meta.description}".lower()
             if query_lower in text:
                 owner = key.split("/")[0] if "/" in key else None

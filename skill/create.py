@@ -3,9 +3,7 @@
 from collections.abc import Callable
 from pathlib import Path
 
-import yaml
-
-from skill.base import Skill, SkillMeta, parse_frontmatter
+from skill.base import Skill, SkillMeta, _load_skill, parse_frontmatter
 from skill.stores import LocalSkillStore
 from skill.util import ParsedKey
 from skill.base import split_frontmatter
@@ -251,14 +249,14 @@ def validate(path_or_key: str, *, profile: str = "spec") -> list[str]:
         skill_md = path / "SKILL.md"
         if not skill_md.exists():
             return [f"Missing SKILL.md in {path}"]
-        raw = skill_md.read_text().lstrip()
-        parts = split_frontmatter(raw)
-        fm = parts[0] if parts else ""
-        unsafe = check_yaml_safety(fm)
+        skill, unreadable = _load_skill(path)
         try:
-            skill = Skill.from_path(path)
-        except yaml.YAMLError as e:  # often the very thing check_yaml_safety names
-            return unsafe + [f"Frontmatter is not valid YAML: {e}".splitlines()[0]]
+            parts = split_frontmatter(skill_md.read_text().lstrip())
+        except (OSError, ValueError):  # the reason is in ``unreadable``
+            parts = None
+        unsafe = check_yaml_safety(parts[0] if parts else "")
+        if skill is None:  # often the very thing check_yaml_safety names
+            return unsafe + [unreadable]
         return _validate_skill(skill, profile=profile) + unsafe
     else:
         store = LocalSkillStore()

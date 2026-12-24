@@ -1,10 +1,11 @@
 """Storage layer: LocalSkillStore and SourcedSkillStore via dol."""
 
 import json
+import warnings
 from collections.abc import MutableMapping, Iterator
 from pathlib import Path
 
-from skill.base import Skill, SkillInfo
+from skill.base import Skill, SkillInfo, _load_skill
 from skill.config import skills_dir
 from skill.util import ParsedKey
 
@@ -96,10 +97,17 @@ class LocalSkillStore(MutableMapping):
         return (self._key_to_path(key) / "SKILL.md").exists()
 
     def list_info(self) -> list[SkillInfo]:
-        """Return SkillInfo for all locally stored skills."""
+        """Return SkillInfo for all locally stored skills, skipping any that cannot be read, with a warning."""
         result = []
         for key in self:
-            skill = self[key]
+            path = self._key_to_path(key)
+            skill, unreadable = _load_skill(path)
+            if skill is None:
+                warnings.warn(
+                    f"Skipping unreadable skill {key!r} at {path}: {unreadable}",
+                    stacklevel=2,
+                )
+                continue
             pk = ParsedKey.from_string(key)
             source_meta = self.get_source_meta(key)
             result.append(

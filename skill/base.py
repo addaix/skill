@@ -43,6 +43,8 @@ def parse_frontmatter(content: str) -> tuple[dict, str]:
     '# Hello'
     >>> parse_frontmatter("no frontmatter here")
     ({}, 'no frontmatter here')
+
+    Raises ``yaml.YAMLError`` for frontmatter that is not a YAML mapping.
     """
     content = content.lstrip()
     parts = split_frontmatter(content)
@@ -50,6 +52,10 @@ def parse_frontmatter(content: str) -> tuple[dict, str]:
         return {}, content
     yaml_str, body = parts
     meta = yaml.safe_load(yaml_str) or {}
+    if not isinstance(meta, dict):
+        raise yaml.YAMLError(
+            f"frontmatter must be a mapping of keys to values, not {type(meta).__name__}"
+        )
     return meta, body
 
 
@@ -147,15 +153,20 @@ def _meta_from_dict(d: dict) -> SkillMeta:
 
     >>> _meta_from_dict({'name': 'x', 'description': 'y', 'coact': {'a': 1}}).extra
     {'coact': {'a': 1}}
+
+    A key left empty (``metadata:`` with nothing after it) reads as its default:
+
+    >>> _meta_from_dict({'name': 'x', 'description': None, 'metadata': None}).metadata
+    {}
     """
     return SkillMeta(
-        name=d.get("name", ""),
-        description=d.get("description", ""),
+        name=d.get("name") or "",
+        description=d.get("description") or "",
         audience=d.get("audience"),
         license=d.get("license"),
         compatibility=d.get("compatibility"),
-        metadata=d.get("metadata", {}),
-        allowed_tools=d.get("allowed-tools", []),
+        metadata=d.get("metadata") or {},
+        allowed_tools=d.get("allowed-tools") or [],
         extra={k: v for k, v in d.items() if k not in KNOWN_FRONTMATTER_KEYS},
     )
 
@@ -263,6 +274,30 @@ class Skill:
         (path / "SKILL.md").write_text(self.to_string())
         for dirname, files in self.resources.items():
             (path / dirname).mkdir(exist_ok=True)
+
+
+def _load_skill(path: Path) -> tuple[Skill | None, str]:
+    """``(skill, "")`` for a skill directory, or ``(None, why)`` when its SKILL.md cannot be used.
+
+    For whoever goes through many skills: one that does not parse is reported, not raised.
+
+    >>> import tempfile
+    >>> d = Path(tempfile.mkdtemp())
+    >>> _ = (d / 'SKILL.md').write_text("---\\nname: x\\ndescription: Use when: asked\\n---\\nbody")
+    >>> _load_skill(d)
+    (None, 'Frontmatter is not valid YAML: mapping values are not allowed here')
+    """
+    try:
+        skill = Skill.from_path(path)
+    except yaml.YAMLError as error:
+        return None, f"Frontmatter is not valid YAML: {error}".splitlines()[0]
+    except (OSError, ValueError) as error:  # ValueError: not UTF-8, or no such date
+        return None, f"SKILL.md cannot be read: {error}"
+    for key, kind in (("name", str), ("description", str), ("metadata", dict)):
+        if not isinstance(value := getattr(skill.meta, key), kind):
+            wanted = "text" if kind is str else "a mapping"
+            return None, f"{key!r} must be {wanted}, not {type(value).__name__}"
+    return skill, ""
 
 
 @dataclass
