@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.51] - 2026-12-24
+
+- search asks every backend ([#78](https://github.com/addaix/skill/pull/78))
+
 ## [0.1.50] - 2026-12-24
 
 - Install keeps a rules file it did not write ([#76](https://github.com/addaix/skill/pull/76))
