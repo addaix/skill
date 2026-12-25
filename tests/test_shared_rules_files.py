@@ -256,7 +256,11 @@ def test_a_skill_with_such_a_line_of_its_own_is_not_written(case, quoted):
 def test_a_text_may_speak_of_the_lines(case):
     """In the skill, and in what somebody wrote around it."""
     target, dest, store, kw = case
-    mine = f"The lint skill is between {START} and {END} below.\n"
+    mine = (
+        f"The lint skill is between {START} and {END} below.\n"
+        f"{START} opens it,\nand it is closed by {END}\n"
+        f"{END} closes it,\nand it is opened by {START}\n"
+    )
     dest.write_text(mine, encoding="utf-8")
     assert uninstall("alice/lint", **kw) == {}
     for version in ("1", "2"):
@@ -274,6 +278,24 @@ def test_a_byte_order_mark_does_not_hide_a_section(case):
     before = read(dest)
     install("alice/lint", **kw)
     assert read(dest) == before
+
+
+def test_an_indented_first_line_does_not_hide_a_section(case):
+    target, dest, store, kw = case
+    install("alice/lint", **kw)
+    edit(dest, START, f"  {START}")
+    put(store, "alice/lint", "Use ruff 2.")
+    install("alice/lint", **kw)
+    assert read(dest).count(START) == 1 and "Use ruff 2." in read(dest)
+    assert uninstall("alice/lint", **kw) == {target: dest}
+
+
+def test_a_zero_byte_does_not_make_a_text_utf16(case):
+    target, dest, _, kw = case
+    dest.write_bytes(b"one\0two\n")
+    install("alice/lint", **kw)
+    assert uninstall("alice/lint", **kw) == {target: dest}
+    assert dest.read_bytes() == b"one\0two\n"
 
 
 def test_what_is_left_keeps_its_indent(case):
@@ -405,3 +427,36 @@ def test_a_skill_of_a_package_that_does_not_fit_stops_nothing_else(
         install_from_package("demo", **kw)
     assert "alice/lint says" in read(dest)
     assert (tmp_path / "project/.claude/skills/greet").exists()
+
+
+def test_a_target_that_cannot_be_written_stops_nothing_else(case, monkeypatch, package):
+    """And what else was in the way is told too."""
+    target, dest, store, kw = case
+    del kw["store"]
+    kw["agent_targets"] = [target, target, "claude-code", "codex"]
+    module = sys.modules["skill.install"]
+    link = module._create_link
+
+    def refuse(source, dest, **kwargs):
+        if ".claude" in Path(dest).parts:
+            raise PermissionError(13, "Permission denied", str(dest))
+        return link(source, dest, **kwargs)
+
+    monkeypatch.setattr(module, "_create_link", refuse)
+    with pytest.raises(OSError) as told:
+        install_from_package("demo", **kw)
+    assert not isinstance(told.value, FileExistsError)
+    lines = str(told.value).splitlines()
+    assert [line.split(": ")[1] for line in lines[:-1]] == [
+        "greet for claude-code",
+        "lint for claude-code",
+    ]
+    assert lines[-1].count(f"{target}, codex") == 2
+    edit(dest, "<!-- /skill:greet -->", "mine\n<!-- /skill:greet -->")
+    with pytest.raises(FileExistsError) as told:
+        install_from_package("demo", **kw)
+    assert [line.split(": ")[1] for line in str(told.value).splitlines()[:-1]] == [
+        f"greet for {target}",
+        "greet for claude-code",
+        "lint for claude-code",
+    ]

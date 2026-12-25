@@ -804,7 +804,8 @@ def install(
         not install for the same skill, or was edited since, raises ``FileExistsError``,
         rules files and a skill's section of a shared one (``copilot-instructions``,
         ``gemini-md``) included. So does, once the skill has changed, a file that a
-        registered translator writes in another format than Markdown.
+        registered translator writes in another format than Markdown. Not even with it is
+        a section replaced whose first or last line is missing (``FileExistsError``).
     project_dir : Path | str | None
         Project root. Auto-detected if None.
     store : LocalSkillStore | None
@@ -1079,9 +1080,9 @@ def install_from_package(
     Finds them with :func:`find_package_skills`, validates each (an invalid skill is
     skipped with a warning), and links or copies it to every agent target. Returns
     ``{skill_name: {agent_target: path}}``. Where one cannot be installed for one target,
-    say because something that needs ``force`` is in the way (``FileExistsError``) or it
-    does not fit there (``ValueError``), all the others are, and then the error is raised
-    and says so. ``agent_targets``, ``scope`` and ``copy``
+    all the others are, and then an error says what is installed and what is not:
+    ``FileExistsError`` when something that needs ``force`` is in the way of one, else
+    ``OSError`` or ``ValueError`` (it does not fit there). ``agent_targets``, ``scope`` and ``copy``
     default to the config, as in :func:`install`.
     """
     source = find_package_skills(distribution)
@@ -1108,7 +1109,7 @@ def install_from_package(
             )
             continue
         installed[name] = {}
-        for target in targets:
+        for target in dict.fromkeys(targets):
             try:
                 installed[name] |= _install_to_targets(
                     skill,
@@ -1119,14 +1120,15 @@ def install_from_package(
                     copy=copy,
                     force=force,
                 )
-            except (FileExistsError, ValueError) as error:
+            except (OSError, ValueError) as error:
                 failed.append((f"{name} for {target}", error))
     if failed:
         done = [f"{name} for {', '.join(at)}" for name, at in installed.items() if at]
         lines = [f"Not installed: {what}: {error}" for what, error in failed]
         lines.append(f"Installed: {'; '.join(done) or 'nothing'}.")
-        in_the_way = any(isinstance(error, FileExistsError) for _, error in failed)
-        raise (FileExistsError if in_the_way else ValueError)("\n".join(lines))
+        for kind in (FileExistsError, OSError, ValueError):
+            if any(isinstance(error, kind) for _, error in failed):
+                raise kind("\n".join(lines))
     return installed
 
 
@@ -1138,7 +1140,7 @@ def _section_marks(skill_name: str) -> tuple[str, str]:
 #: A first or last line of any skill's section: such a mark counts only alone on its line,
 #: since a text may well speak of one.
 _MARK_LINE = re.compile(
-    r"^\ufeff?(?P<mark><!-- /?skill:[^\r\n]+? -->)(?=[ \t]*\r?$)", re.MULTILINE
+    r"^\ufeff?[ \t]*(?P<mark><!-- /?skill:[^\r\n]+? -->)(?=[ \t]*\r?$)", re.MULTILINE
 )
 
 
@@ -1262,7 +1264,7 @@ def uninstall(
     with a warning. So is a copied folder edited since it was installed; a rules file
     this package wrote goes with its edits when its own target (``cursor-rules``) is named.
     So does the section of the skill's name in a shared file (``gemini-md``), whoever wrote
-    it, unless it was installed for another skill.
+    it, unless it was installed for another skill or its first or last line is missing.
     """
     if store is None:
         store = LocalSkillStore()
