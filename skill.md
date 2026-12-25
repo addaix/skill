@@ -1,4 +1,4 @@
-> built 2026-12-24 13:33 UTC from 1c2f077 (master) · skill 0.1.53. Details: build_info.json
+> built 2026-12-25 03:49 UTC from ae42b9a (master) · skill 0.1.53. Details: build_info.json
 
 # index.html.md
 
@@ -1108,7 +1108,7 @@ Configuration management via platformdirs and TOML.
 | [`SkillConfig`](_autosummary/skill.config.html.md#skill.config.SkillConfig)([default_agent_targets, ...])   | Root configuration schema with sensible defaults for zero-config first run.   |
 |----------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
 
-### *class* skill.config.SkillConfig(default_agent_targets=<factory>, default_scope='project', install_method='symlink', ai_provider_model='anthropic:claude-sonnet-4-20250514', ai_api_key='$ANTHROPIC_API_KEY', github_enabled=True, smithery_enabled=True, composio_enabled=True, awesome_list_enabled=True, skillsdirectory_enabled=True, search_cache_ttl=3600)
+### *class* skill.config.SkillConfig(default_agent_targets=<factory>, default_scope='project', install_method='symlink', ai_provider_model='anthropic:claude-sonnet-4-20250514', github_enabled=True, smithery_enabled=True, composio_enabled=True, awesome_list_enabled=True, skillsdirectory_enabled=True)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -1125,8 +1125,8 @@ Root configuration schema with sensible defaults for zero-config first run.
 `default_agent_targets`, `default_scope` (`"project"` or `"global"`) and
 `install_method` (`"symlink"` or `"copy"`) are what `install`,
 `install_from_package` and `uninstall` do when they are not told; `link_skills`
-follows `install_method` only. `ai_api_key` and `search_cache_ttl` are kept but nothing reads them
-yet: the AI providers take their keys from the environment, and searches are not cached.
+follows `install_method` only. There is no setting for an API key: the AI providers
+take theirs from the environment.
 
 ### skill.config.cache_dir()
 
@@ -1178,7 +1178,8 @@ True
 
 ### skill.config.load_config(path=None)
 
-Load config from TOML, falling back to defaults for missing fields.
+Load config from TOML, falling back to defaults for missing fields. A setting that
+was dropped is told in a warning (by name, never its value) and otherwise ignored.
 
 ```pycon
 >>> c = load_config(Path('/nonexistent/config.toml'))
@@ -2853,18 +2854,20 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-24 13:33 UTC** from commit 1c2f077 on branch master, for **skill 0.1.53** (from pyproject.toml).
+This documentation was built on **2026-12-25 03:49 UTC** from commit ae42b9a on branch master, for **skill 0.1.53** (from pyproject.toml).
 
-#### NOTE
-Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
+#### WARNING
+The documentation and the package may be misaligned:
+
+- The documented version (0.1.53) is behind the latest release on PyPI (0.1.54): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | 1c2f077b28c0b539efab33d558e2fe46dd47322c |
+| Commit              | ae42b9ad52c7f889c163616188f1f0c4338d4736 |
 | Branch              | master                                   |
-| Tags at this commit | 0.1.53                                   |
+| Tags at this commit | none                                     |
 | Working tree        | clean                                    |
 | Remote              | https://github.com/addaix/skill          |
 
@@ -2873,9 +2876,9 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51595449947                                                                   |
+| Run          | 51719599908                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | 729da8d843ebb51b337d0bafae524dd917ec9555 (in the history of the built commit) |
+| Event commit | ae42b9ad52c7f889c163616188f1f0c4338d4736 (in the history of the built commit) |
 
 ## Tools
 
@@ -2900,13 +2903,13 @@ Nothing suggests a mismatch: the tree was clean at the commit above, and the doc
 
 ## Package on PyPI
 
-Latest release: 0.1.53, the same as the documented version.
+Latest release: 0.1.54, newer than the documented version (0.1.53).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout 1c2f077b28c0b539efab33d558e2fe46dd47322c
+git checkout ae42b9ad52c7f889c163616188f1f0c4338d4736
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

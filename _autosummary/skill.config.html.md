@@ -18,7 +18,7 @@ Configuration management via platformdirs and TOML.
 | [`SkillConfig`](#skill.config.SkillConfig)([default_agent_targets, ...])   | Root configuration schema with sensible defaults for zero-config first run.   |
 |----------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------|
 
-### *class* skill.config.SkillConfig(default_agent_targets=<factory>, default_scope='project', install_method='symlink', ai_provider_model='anthropic:claude-sonnet-4-20250514', ai_api_key='$ANTHROPIC_API_KEY', github_enabled=True, smithery_enabled=True, composio_enabled=True, awesome_list_enabled=True, skillsdirectory_enabled=True, search_cache_ttl=3600)
+### *class* skill.config.SkillConfig(default_agent_targets=<factory>, default_scope='project', install_method='symlink', ai_provider_model='anthropic:claude-sonnet-4-20250514', github_enabled=True, smithery_enabled=True, composio_enabled=True, awesome_list_enabled=True, skillsdirectory_enabled=True)
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
 
@@ -35,8 +35,8 @@ Root configuration schema with sensible defaults for zero-config first run.
 `default_agent_targets`, `default_scope` (`"project"` or `"global"`) and
 `install_method` (`"symlink"` or `"copy"`) are what `install`,
 `install_from_package` and `uninstall` do when they are not told; `link_skills`
-follows `install_method` only. `ai_api_key` and `search_cache_ttl` are kept but nothing reads them
-yet: the AI providers take their keys from the environment, and searches are not cached.
+follows `install_method` only. There is no setting for an API key: the AI providers
+take theirs from the environment.
 
 ### skill.config.cache_dir()
 
@@ -88,7 +88,8 @@ True
 
 ### skill.config.load_config(path=None)
 
-Load config from TOML, falling back to defaults for missing fields.
+Load config from TOML, falling back to defaults for missing fields. A setting that
+was dropped is told in a warning (by name, never its value) and otherwise ignored.
 
 ```pycon
 >>> c = load_config(Path('/nonexistent/config.toml'))
