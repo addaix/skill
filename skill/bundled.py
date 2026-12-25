@@ -118,14 +118,27 @@ def _asset_name(path: Path) -> str:
 
 
 def _is_asset(src: Path) -> bool:
-    """Whether the package still ships ``src``; what is closed is not known to be gone."""
+    """Whether the package still ships ``src``; so it is taken to where that cannot be
+    known (closed, or a disk that fails)."""
     try:
         file = src if src.parent.name == AGENTS_SUBDIR else src / "SKILL.md"
         return stat.S_ISREG(file.stat().st_mode)
-    except PermissionError:
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def _is_gone(path: Path) -> bool:
+    """Whether ``path`` leads to nothing. False where that cannot be known, which
+    ``Path.exists`` does not tell apart in every version of Python."""
+    try:
+        path.stat()
+    except (FileNotFoundError, NotADirectoryError):
         return True
     except (OSError, ValueError):
-        return False
+        pass
+    return False
 
 
 def _is_link(path: Path) -> bool:
@@ -185,6 +198,13 @@ def _is_ours(dest: Path, src: Path) -> bool:
     return same_kind and _digest(dest) == _digest(src, follow=True)
 
 
+def _package_folder(src: Path) -> Path | None:
+    for folder in src.parents[:3]:
+        if folder.name not in DATA_DIRS and (folder / "__init__.py").is_file():
+            return folder
+    return None
+
+
 def _package_of(src: Path) -> str | None:
     """The name of the import package that ships ``src`` (``<package>/data/skills/<name>``
     and the like), None for a source outside any: the nearest of the three folders above
@@ -193,10 +213,20 @@ def _package_of(src: Path) -> str | None:
     >>> _package_of(Path("/nowhere/data/skills/demo")) is None
     True
     """
-    for folder in src.parents[:3]:
-        if folder.name not in DATA_DIRS and (folder / "__init__.py").is_file():
-            return folder.name
-    return None
+    folder = _package_folder(src)
+    return folder and folder.name
+
+
+def _root_of(src: Path) -> str | None:
+    """Which folder of which package holds ``src``, from the top-level package on, such as
+    ``demo/data`` or ``demo/assets``: two packages may each have a part named ``assets``.
+    None for a source outside any package."""
+    top = _package_folder(src)
+    if top is None:
+        return None
+    while (top.parent / "__init__.py").is_file():
+        top = top.parent
+    return src.parents[1].relative_to(top.parent).as_posix()
 
 
 def _marker_path(dest: Path) -> Path:
@@ -253,6 +283,7 @@ def _mark(dest: Path, src: Path) -> None:
         "key": None,
         "name": _asset_name(src),
         "package": _package_of(src),
+        "root": _root_of(src),
         "digest": _digest(dest),
     }
     _marker_path(dest).write_text(json.dumps(marker, indent=2) + "\n", "utf-8")
@@ -566,8 +597,8 @@ def _check_source(source_dir: Path) -> None:
     """Raise unless what ``source_dir`` ships can be known: of a mistyped folder, or a
     closed one, every asset would seem to be dropped."""
     folders = [source_dir / subdir for subdir in (SKILLS_SUBDIR, AGENTS_SUBDIR)]
-    folders = [folder for folder in folders if folder.is_dir()]
-    if not folders:
+    folders = [folder for folder in folders if not _is_gone(folder)]
+    if not folders or not all(folder.is_dir() for folder in folders):
         raise ValueError(
             f"{source_dir} has no {SKILLS_SUBDIR!r} or {AGENTS_SUBDIR!r} folder, so what "
             "is no longer shipped is not known"
@@ -584,34 +615,45 @@ def _is_link_of(dest: Path, src: Path, package: str | None) -> bool:
     asset of the same package elsewhere counts when that install is gone (a removed
     environment) or a throwaway one.
     """
-    target = Path(os.readlink(dest).removeprefix("\\\\?\\"))  # (a prefix of Windows)
+    said = os.readlink(dest)  # (with a prefix on Windows)
+    said = said.replace("\\\\?\\UNC\\", "\\\\", 1).removeprefix("\\\\?\\")
+    target = Path(said)
     if not target.is_absolute():
         return False
     try:
         real = target.parent.resolve() / target.name
         if real == src.parent.resolve() / src.name:
-            return True
-        return (
-            (real.parent.name, real.name) == (src.parent.name, src.name)
-            and package in {p.name for p in real.parents[:3]} - DATA_DIRS
-            and (_is_throwaway(real) or not dest.exists())
-        )
+            if _is_asset(src) or not src.is_dir():
+                return True
+            left = os.listdir(src)  # no skill, but maybe a folder that skills share
+            return not set(left) - _left_out(src, left)
+        if (real.parent.name, real.name) != (src.parent.name, src.name):
+            return False
+        if root := _root_of(src):
+            known = real.parents[1].as_posix().endswith(f"/{root}")
+        else:
+            known = package in {p.name for p in real.parents[:3]} - DATA_DIRS
+        return known and (_is_throwaway(real) or _is_gone(dest))
     except (OSError, RuntimeError):  # a loop, or closed: somebody else's
         return False
 
 
 def _placed_state(dest: Path, src: Path, package: str | None) -> str:
     """``"ours"`` for a link or an unedited copy placed for ``src``, ``"edited"`` for a
-    copy changed since, ``"unknown"`` for a copy that may be ours: it was made from a
-    source outside any package, as ``src`` is. Else ``""``."""
+    copy changed since, ``"unknown"`` for a copy that may be ours, but its marker does not
+    tell: it was made from a source outside any package, as ``src`` is, or by an earlier
+    version, which noted ``assets`` for ``demo/assets``. Else ``""``."""
     if _is_link(dest):
         return "ours" if _is_link_of(dest, src, package) else ""
-    state = _copied_state(dest, src, package=package)
-    if not state and _package_of(src) is None:
-        marker = _read_marker(dest)
+    state, root = _copied_state(dest, src, package=package), _root_of(src)
+    marker = _read_marker(dest)
+    if root is None:
         placed = [marker.get(k, "") for k in ("key", "name", "package")]
-        state = "unknown" if placed == [None, _asset_name(src), None] else ""
-    return state
+        return state or ("unknown" if placed == [None, _asset_name(src), None] else "")
+    if state and marker.get("root") is None:
+        whole = package == Path(root).parts[0]
+        return state if whole or _is_asset(src) else "unknown"
+    return state if marker.get("root") == root else ""
 
 
 def _entries(folder: Path, home: Path, source: Path) -> list[Path]:
@@ -656,10 +698,11 @@ def uninstall_bundled(
     That is: a link to an asset of ``source_dir``, dangling ones included (also those that
     lead to where the package was installed before), and a copy with the package's marker
     that nobody edited. Everything else stays: an edited copy, a folder without a marker, a
-    link through another link, what another package placed, and a copy of a source that is
-    in no package, since nothing tells whose it is. ``orphans`` removes only what was
-    placed for an asset that the package no longer ships (dropped or renamed); it raises
-    ``ValueError`` for a ``source_dir`` without a ``skills`` or ``agents`` folder.
+    link through another link, what another package placed (or this one, from another
+    folder of it), and a copy of a source that is in no package, since nothing tells whose
+    it is. ``orphans`` removes only what was placed for an asset that the package no longer
+    ships (dropped or renamed); it raises ``ValueError`` for a ``source_dir`` without a
+    ``skills`` or ``agents`` folder.
 
     Without ``orphans``, ``source_dir`` need not exist any more. The copies are then known
     by ``package``, the name of the import package (not of the distribution); by default it
@@ -683,6 +726,10 @@ def uninstall_bundled(
         raise ValueError(
             f"package={package!r} is not the import package that holds {source_dir}"
             + (f": that is {holder!r}" if holder else "")
+        )
+    if orphans and package is not None and holder is None:
+        raise ValueError(
+            f"{source_dir} is in no package, so it does not say what {package!r} ships"
         )
     package = package or holder
     homes = [
@@ -722,7 +769,7 @@ def uninstall_bundled(
                     if shipped
                     else "no longer shipped",
                     "edited": "edited since it was installed",
-                    "unknown": "a copy of a source in no package: whose is not known",
+                    "unknown": "a copy, and its marker does not say of which package",
                     "": "not placed by this package",
                 }[state]
                 if state == "ours" and not dry_run:

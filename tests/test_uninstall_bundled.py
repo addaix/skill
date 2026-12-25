@@ -1,5 +1,7 @@
 """uninstall_bundled: what a package placed goes, and nothing else."""
 
+import errno
+import json
 import os
 import shutil
 
@@ -75,7 +77,9 @@ def test_what_the_package_dropped_is_told_and_goes(data, home, copy):
     drop(data)
     (data / "skills/beta").mkdir()
     (data / "skills/beta/SKILL.md").write_text("beta")
-    assert actions(install_bundled(data, homes=[home], copy=copy)) == {"beta": "install"}
+    assert actions(install_bundled(data, homes=[home], copy=copy)) == {
+        "beta": "install"
+    }
     rows = install_bundled(data, homes=[home], copy=copy, orphans=True)
     assert actions(rows) == {"beta": "ok", "alpha": "orphan", "scout": "orphan"}
     assert install_counts(rows) == {"install": 0, "ok": 1, "conflict": 0, "orphan": 2}
@@ -229,7 +233,9 @@ def test_the_packages_own_folder_is_never_emptied(tmp_path, home, copy_first):
     link(source / "skills/beta", source / "skills/shared")
     if copy_first:
         (source / "__init__.py").write_text("")
-        install_bundled(package(tmp_path / "site"), homes=[source], force=True, copy=True)
+        install_bundled(
+            package(tmp_path / "site"), homes=[source], force=True, copy=True
+        )
     link(home / "skills", source / "skills")
     before = tree(source)
     for homes in ([home], [source]):
@@ -313,7 +319,9 @@ def refuse(monkeypatch, folder):
     monkeypatch.setattr(type(folder), "stat", closed_stat)
 
 
-def test_a_closed_folder_is_told_and_the_others_go_on(data, home, tmp_path, monkeypatch):
+def test_a_closed_folder_is_told_and_the_others_go_on(
+    data, home, tmp_path, monkeypatch
+):
     homes = [home, tmp_path / "second"]
     install_bundled(data, homes=homes)
     refuse(monkeypatch, home / "skills")
@@ -360,7 +368,7 @@ def test_copies_of_a_source_in_no_package_are_told(data, home, dropped):
         drop(data)
     before = tree(home)
     for row in uninstall_bundled(data, homes=[home]):
-        assert row["action"] == "conflict" and "in no package" in row["reason"]
+        assert row["action"] == "conflict" and "does not say" in row["reason"]
         assert row["found"] == ("other" if dropped else "copy")
     assert len(uninstall_bundled(data, homes=[home], orphans=dropped)) == 2
     assert tree(home) == before
@@ -397,7 +405,9 @@ def test_an_edited_orphan_says_so(data, home):
 
 
 @pytest.mark.parametrize("how", ["relative", "user"])
-def test_the_source_may_be_relative_or_in_the_users_folder(data, home, monkeypatch, how):
+def test_the_source_may_be_relative_or_in_the_users_folder(
+    data, home, monkeypatch, how
+):
     install_bundled(data, homes=[home])
     site = data.parent.parent
     monkeypatch.chdir(site)
@@ -406,3 +416,132 @@ def test_the_source_may_be_relative_or_in_the_users_folder(data, home, monkeypat
     source = "demo_pkg/data" if how == "relative" else "~/demo_pkg/data"
     rows = uninstall_bundled(source, homes=[home])
     assert set(actions(rows).values()) == {"remove"} and len(rows) == 2
+
+
+def part(tmp_path, package, name, skill, part="assets", *, init=True):
+    """``package/part`` ships ``skill``; ``init``: that part is a package itself."""
+    root = tmp_path / "site" / package
+    folder = root / part / "skills" / skill
+    folder.mkdir(parents=True)
+    (folder / "SKILL.md").write_text(name)
+    (root / "__init__.py").write_text("")
+    if init:
+        (root / part / "__init__.py").write_text("")
+    return root / part
+
+
+@pytest.mark.parametrize("orphans", [False, True])
+@pytest.mark.parametrize("old_marker", [False, True])
+def test_parts_of_two_packages_with_one_name(tmp_path, home, orphans, old_marker):
+    one, two = (part(tmp_path, p, p, s) for p, s in (("one", "aa"), ("two", "bb")))
+    for source in (one, two):
+        install_bundled(source, homes=[home], copy=True)
+    if old_marker:  # as written before it had the root
+        for file in home.rglob(bundled.MARKER):
+            noted = json.loads(file.read_text())
+            del noted["root"]
+            file.write_text(json.dumps(noted))
+    rows = uninstall_bundled(one, homes=[home], orphans=orphans)
+    expected = {} if orphans else {"aa": "remove"}
+    assert actions(rows) == ({**expected, "bb": "conflict"} if old_marker else expected)
+    assert (home / "skills/bb/SKILL.md").read_text() == "two"
+
+
+def test_two_folders_of_one_package(tmp_path, home):
+    one = part(tmp_path, "demo", "1", "aa", "data", init=False)
+    two = part(tmp_path, "demo", "2", "bb", "extra", init=False)
+    for source in (one, two):
+        install_bundled(source, homes=[home], copy=True)
+    assert uninstall_bundled(one, homes=[home], orphans=True) == []
+    assert actions(uninstall_bundled(one, homes=[home])) == {"aa": "remove"}
+
+
+def test_a_copy_of_an_earlier_version_goes(data, home):
+    install_bundled(data, homes=[home], copy=True)
+    for file in [*home.rglob(bundled.MARKER), *home.rglob(f".*{bundled.MARKER}")]:
+        noted = json.loads(file.read_text())
+        noted.pop("root", None)
+        file.write_text(json.dumps(noted))
+    drop(data)
+    rows = uninstall_bundled(data, homes=[home], orphans=True)
+    assert actions(rows) == {"alpha": "remove", "scout": "remove"}
+
+
+def test_a_link_to_a_folder_that_is_no_skill_stays(data, home):
+    (data / "skills/_shared").mkdir()
+    (data / "skills/_shared/notes.md").write_text("for all skills")
+    link(home / "skills/_shared", data / "skills/_shared")
+    assert uninstall_bundled(data, homes=[home], orphans=True) == []
+    (data / "skills/_shared/notes.md").unlink()
+    (data / "skills/_shared/__pycache__").mkdir()  # what is left of a dropped skill
+    assert actions(uninstall_bundled(data, homes=[home])) == {"_shared": "remove"}
+
+
+@pytest.mark.parametrize(
+    "error", [PermissionError(errno.EACCES, "closed"), OSError(errno.EIO, "disk")]
+)
+def test_what_cannot_be_looked_at_is_not_gone(data, home, tmp_path, monkeypatch, error):
+    """Neither a skill of the package, nor another install of it that a link leads to."""
+    elsewhere = package(tmp_path / "elsewhere")
+    install_bundled(data, homes=[home], copy=True)
+    second = tmp_path / "second"
+    install_bundled(elsewhere, homes=[second])
+    stat = type(data).stat
+
+    def failing(self, **kwargs):
+        hidden = self.name in ("SKILL.md", "scout.md") or second in self.parents
+        if hidden and kwargs.get("follow_symlinks", True):
+            raise error
+        return stat(self, **kwargs)
+
+    monkeypatch.setattr(type(data), "stat", failing)
+    assert uninstall_bundled(data, homes=[home], orphans=True) == []
+    rows = uninstall_bundled(data, homes=[second])
+    assert set(actions(rows).values()) == {"conflict"}
+
+
+def test_a_source_that_is_half_there_is_refused(data, home):
+    install_bundled(data, homes=[home], copy=True)
+    shutil.rmtree(data / "skills")
+    (data / "skills").write_text("../skills")  # a link, checked out as a file
+    with pytest.raises(ValueError, match="is not known"):
+        uninstall_bundled(data, homes=[home], orphans=True)
+
+
+def test_orphans_of_a_source_in_no_package(data, home):
+    install_bundled(data, homes=[home], copy=True)
+    (data.parent / "__init__.py").unlink()
+    drop(data)
+    with pytest.raises(ValueError, match="in no package"):
+        uninstall_bundled(data, homes=[home], package="demo_pkg", orphans=True)
+
+
+def test_links_that_only_look_like_ours_stay(data, home, tmp_path, monkeypatch):
+    link(home / "skills/renamed", tmp_path / "gone/demo_pkg/data/skills/alpha")
+    link(home / "skills/scout", tmp_path / "gone/demo_pkg/data/agents/scout")
+    link(home / "skills/alpha", os.path.join("skills", "alpha"))  # seen from ``data``
+    before = tree(home)
+    monkeypatch.chdir(data)
+    assert actions(uninstall_bundled(data, homes=[home])) == {"alpha": "conflict"}
+    shutil.rmtree(data.parent)
+    monkeypatch.chdir(tmp_path)
+    assert uninstall_bundled(data, homes=[home], package="demo_pkg") == []
+    assert tree(home) == before
+
+
+def test_a_home_that_links_into_another_install_is_left_alone(data, home, tmp_path):
+    other = package(tmp_path / "other")
+    link(home / "skills", other / "skills")
+    install_bundled(data, homes=[tmp_path / "plain"], copy=True)
+    shutil.copytree(tmp_path / "plain/skills/alpha", other / "skills/beta")
+    before = tree(other)
+    assert uninstall_bundled(data, homes=[home]) == []
+    assert tree(other) == before
+
+
+def test_what_a_link_says_on_windows(data, home, monkeypatch):
+    install_bundled(data, homes=[home])
+    readlink = os.readlink
+    monkeypatch.setattr(os, "readlink", lambda path: "\\\\?\\" + readlink(path))
+    rows = uninstall_bundled(data, homes=[home], dry_run=True)
+    assert actions(rows) == {"alpha": "remove", "scout": "remove"}
