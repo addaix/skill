@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.55] - 2026-12-25
+
+- A skill that search finds on GitHub says how to install it ([#84](https://github.com/addaix/skill/pull/84))
+
 ## [0.1.54] - 2026-12-25
 
 - Drop two settings that nothing reads ([#83](https://github.com/addaix/skill/pull/83))
