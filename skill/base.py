@@ -16,11 +16,12 @@ import yaml
 # ---------------------------------------------------------------------------
 
 
-#: What GitHub allows in the names of a url, and a skill's name that is safe to type.
-_PLAIN_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+#: A plain part of a path: nothing that a command line or a file system reads otherwise.
+_PART = r"(?!\.\.?(?:/|$))[A-Za-z0-9_.][A-Za-z0-9_.-]*"
+#: A skill's folder, or its SKILL.md, in the default branch of a repository.
 _ON_GITHUB = re.compile(
-    rf"https?://(?:www\.)?github\.com/(?P<repo>{_PLAIN_NAME.pattern}/{_PLAIN_NAME.pattern})"
-    r"(?:/tree/[^/?#]+/(?P<folder>[^?#]+?))?/?"
+    rf"https?://(?:www\.)?github\.com/(?P<repo>{_PART}/{_PART})"
+    rf"/(?:tree|blob)/(?:HEAD|main|master)/(?P<path>{_PART}(?:/{_PART})*)/?"
 )
 _FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.S | re.M)
 
@@ -391,21 +392,22 @@ class SkillInfo:
 
     @property
     def on_github(self) -> tuple[str, str] | None:
-        """``(owner/repo, skill name)`` of a skill whose ``url`` is a GitHub repository or
-        a folder in one: the arguments of :func:`skill.install_from_github`. None for any
-        other, and where they are not plain names, which a command line could misread.
+        """``(owner/repo, path of the SKILL.md)`` of a skill whose ``url`` leads to its
+        folder or file on GitHub: the arguments of :func:`skill.install_from_github`. None
+        for any other url: elsewhere, or a repository without saying which skill of it.
 
-        >>> url = 'https://github.com/anthropics/skills/tree/main/skills/react-rules'
-        >>> SkillInfo('anthropics/x', 'React rules', '', 'awesome-list', url=url).on_github
-        ('anthropics/skills', 'react-rules')
+        >>> url = 'https://github.com/anthropics/skills/tree/main/skills/pdf'
+        >>> SkillInfo('anthropics/skills/pdf', 'PDF', '', 'awesome-list', url=url).on_github
+        ('anthropics/skills', 'skills/pdf/SKILL.md')
         >>> SkillInfo('a/x', 'x', '', 'composio', url='https://composio.dev/x').on_github
         """
         found = _ON_GITHUB.fullmatch(self.url or "")
         if found is None:
             return None
-        repo, folder = found["repo"].removesuffix(".git"), found["folder"]
-        name = folder.rsplit("/", 1)[-1] if folder else self.name
-        return (repo, name) if _PLAIN_NAME.fullmatch(name) else None
+        folder = found["path"].removesuffix("SKILL.md").rstrip("/")
+        if folder.rsplit("/", 1)[-1] == "skills":  # a collection
+            return None
+        return found["repo"], f"{folder}/SKILL.md".lstrip("/")
 
     def __str__(self) -> str:
         marker = "✓" if self.installed else " "

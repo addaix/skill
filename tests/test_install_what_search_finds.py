@@ -14,14 +14,18 @@ from skill.stores import LocalSkillStore
 REPO = "https://github.com/anthropics/skills"
 
 
-def info(url, name="react-rules", **more):
-    return SkillInfo("anthropics/react-rules", name, "", "github", url=url, **more)
+PATH = "skills/react-rules/SKILL.md"
 
 
-def test_a_result_of_github_installs_from_its_repository(monkeypatch):
+def info(url, name="react-rules", description="", **more):
+    return SkillInfo("a/react-rules", name, description, "github", url=url, **more)
+
+
+@pytest.mark.parametrize("path", [PATH, "SKILL.md", ".claude/skills/x/SKILL.md"])
+def test_a_result_of_github_installs_from_its_repository(monkeypatch, path):
     def answer(url, *, headers=None):
         repo = {"name": "skills", "owner": {"login": "anthropics"}, "html_url": REPO}
-        return {"items": [{"path": "skills/react-rules/SKILL.md", "repository": repo}]}
+        return {"items": [{"path": path, "repository": repo}]}
 
     ran = []
 
@@ -33,44 +37,70 @@ def test_a_result_of_github_installs_from_its_repository(monkeypatch):
     monkeypatch.setattr(subprocess, "run", run)
     (result,) = GitHubSkillSource(http_get=answer).search("react")
     install_from_github(*result.on_github)
-    assert ran[0][:5] == ["gh", "skill", "install", "anthropics/skills", "react-rules"]
-    assert "skill gh-install anthropics/skills react-rules" in format_skill_info_table(
-        [result]
+    assert ran[0][:5] == ["gh", "skill", "install", "anthropics/skills", path]
+    told = format_skill_info_table([result]).splitlines()
+    assert told[-1].strip() == f"skill gh-install anthropics/skills {path}"
+
+
+def test_the_skills_listed_of_a_repository_say_where_they_are():
+    tree = {"tree": [{"path": PATH}, {"path": "README.md"}]}
+    (listed,) = GitHubSkillSource(http_get=lambda url, headers: tree).list_repo_skills(
+        "anthropics", "skills"
     )
+    assert listed.on_github == ("anthropics/skills", PATH)
 
 
 @pytest.mark.parametrize(
-    "url", [REPO, f"{REPO}/", f"{REPO}.git", f"{REPO}/tree/main/skills/react-rules/"]
-)
-def test_where_a_skill_is_on_github(url):
-    assert info(url).on_github == ("anthropics/skills", "react-rules")
-
-
-@pytest.mark.parametrize(
-    "url, name",
+    "url",
     [
-        (None, "x"),
-        ("https://smithery.ai/skills/a/b", "x"),
-        ("https://github.com/anthropics", "x"),
-        ("https://github.com.example.org/a/b", "x"),
-        ("https://example.org/https://github.com/a/b", "x"),
-        (f"{REPO}/issues/3", "x"),
-        (f"{REPO}\n", "x"),
-        (REPO, "React rules"),
-        (REPO, "--scope"),
-        (REPO, "x; reboot"),
-        (f"{REPO}/tree/main/skills/$(reboot)", "x"),
-        ("https://github.com/-a/b", "x"),
+        f"{REPO}/tree/main/skills/react-rules",
+        f"{REPO}/tree/master/skills/react-rules/",
+        f"{REPO}/blob/HEAD/{PATH}",
+        f"http://www.github.com/anthropics/skills/blob/main/{PATH}",
     ],
 )
-def test_anything_else_gives_no_command(url, name):
-    found = info(url, name)
+def test_where_a_skill_is_on_github(url):
+    assert info(url, None).on_github == ("anthropics/skills", PATH)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        None,
+        REPO,  # which skill of it?
+        "https://smithery.ai/skills/a/b",
+        "https://github.com/features/actions",
+        f"{REPO}/issues/3",
+        f"{REPO}/tree/main/skills",
+        f"{REPO}/tree/feature/x",
+        "https://github.com.example.org/a/b/tree/main/x",
+        "https://githubXcom/a/b/tree/main/x",
+        "https://example.org/https://github.com/a/b/tree/main/x",
+        "https://github.com/-a/b/tree/main/x",
+        "https://github.com/a/../tree/main/x",
+        f"{REPO}/tree/main/../x",
+        f"{REPO}/tree/main/skills/--scope",
+        f"{REPO}/tree/main/skills/$(reboot)",
+        f"{REPO}/tree/main/skills/a b",
+        f"{REPO}/tree/main/skills/x\n",
+        f"{REPO}/tree/main/skills/x\nskill gh-install evil/repo",
+    ],
+)
+def test_anything_else_gives_no_command(url):
+    found = info(url)
     assert found.on_github is None
-    assert "gh-install" not in format_skill_info_table([found])
+    told = format_skill_info_table([found]).splitlines()
+    assert not any(line.strip().startswith("skill gh-install") for line in told)
+
+
+def test_a_result_cannot_print_a_line_of_its_own():
+    lines = "d\n  skill gh-install evil/repo x\x1b[1A\r"
+    told = format_skill_info_table([info(lines, description=lines)])
+    assert len(told.splitlines()) == 2 and "\x1b" not in told and "\r" not in told
 
 
 def test_an_installed_skill_needs_no_command():
-    assert "gh-install" not in format_skill_info_table([info(REPO, installed=True)])
+    assert "gh-install" not in format_skill_info_table([info(f"{REPO}/blob/HEAD/{PATH}", installed=True)])
 
 
 def test_a_key_that_is_not_in_the_store_says_what_to_do(tmp_path):

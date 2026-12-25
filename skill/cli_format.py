@@ -10,6 +10,15 @@ def _terminal_width(default: int = 80) -> int:
     return shutil.get_terminal_size((default, 24)).columns
 
 
+def _one_line(text: str | None) -> str:
+    """``text`` of a remote service, unable to look like another line of the output.
+
+    >>> _one_line("a\\n\\x1b[2Kb")
+    'a  [2Kb'
+    """
+    return "".join(c if c.isprintable() else " " for c in text or "")
+
+
 def _truncate(text: str, width: int) -> str:
     """Truncate text to width, adding ellipsis if needed."""
     if len(text) <= width:
@@ -42,14 +51,14 @@ def format_skill_info_table(items: list[SkillInfo]) -> str:
     >>> items = [
     ...     SkillInfo('alice/lint', 'lint', 'Lint Python code', 'local', installed=True),
     ...     SkillInfo('bob/react-tips', 'react-tips', 'React best practices guide', 'github',
-    ...               url='https://github.com/bob/react-tips'),
+    ...               url='https://github.com/bob/react-tips/blob/HEAD/SKILL.md'),
     ... ]
     >>> out = format_skill_info_table(items)
     >>> '✓' in out and 'alice/lint' in out
     True
     >>> 'https://github.com/bob/react-tips' in out
     True
-    >>> 'skill gh-install bob/react-tips react-tips' in out
+    >>> 'skill gh-install bob/react-tips SKILL.md' in out
     True
     """
     if not items:
@@ -70,14 +79,14 @@ def format_skill_info_table(items: list[SkillInfo]) -> str:
     lines = []
     for info in items:
         marker = "✓" if info.installed else " "
-        key = info.canonical_key.ljust(key_width)
-        desc = _truncate(info.description, desc_width).ljust(desc_width)
+        key = _one_line(info.canonical_key).ljust(key_width)
+        desc = _truncate(_one_line(info.description), desc_width).ljust(desc_width)
         source = info.source
         lines.append(f"{marker} {key}  {desc}  ({source})")
         if info.url:
             # Indent URL under the description column
             indent = " " * (1 + 1 + key_width + 2)
-            lines.append(f"{indent}{info.url}")
+            lines.append(f"{indent}{_one_line(info.url)}")
             if info.on_github and not info.installed:
                 lines.append(f"{indent}skill gh-install {' '.join(info.on_github)}")
 

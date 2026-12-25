@@ -49,8 +49,8 @@ Each result is a `SkillInfo` with:
 - `source` — where it came from (`"local"`, `"github"`, `"smithery"`, etc.)
 - `url` — link to the source (for remote results)
 - `installed` — whether it's already in the local store
-- `on_github` — `(repo, name)` for a skill in a GitHub repository, else `None`: what
-  `install_from_github(*result.on_github)` takes
+- `on_github` — `(repo, path of the SKILL.md)` when `url` leads to a skill on GitHub, else
+  `None`: what `install_from_github(*result.on_github)` takes
 
 ### List installed skills
 
@@ -191,9 +191,10 @@ may point to different locations.
 **"I want to find and use a skill":**
 1. `search('topic')` to find candidates
 2. Review the results — check descriptions and sources
-3. A result with `installed`: `install(key)` links it into the current project. One found
-   on GitHub: `install_from_github(*result.on_github)`, or the `skill gh-install` line that
-   `skill search` shows below it (it needs the GitHub CLI)
+3. A result with `installed`: `install(key)` links it into the current project. One
+   with `on_github`: `install_from_github(*result.on_github)`, or the `skill gh-install`
+   line that `skill search` shows below it (both need the GitHub CLI, which takes the
+   latest release of the repository when it has one). Any other: see its `url`
 4. The agent can now use it automatically
 
 **"What skills do I have?":**
@@ -211,8 +212,8 @@ may point to different locations.
 ## Gotchas
 
 - **`install()` takes a skill of the local store.** One found by a remote search is
-  not there: install it with `install_from_github` (above), or from its `url` when it is
-  not on GitHub. The `create()` function adds a new skill to the store.
+  not there: install it with `install_from_github` when it has `on_github`, else as its
+  `url` says. The `create()` function adds a new skill to the store.
 - **Every built-in host now reads SKILL.md folders natively.** `cursor`, `copilot`,
   `gemini` and `cline` share `.agents/skills` with `codex`, so one install serves
   them all, and uninstalling for one removes it for all. The lossy rules-file
