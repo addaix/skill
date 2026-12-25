@@ -18,6 +18,11 @@ runtime dependencies can copy this file instead of depending on ``skill``.
 ['install']
 >>> [r["action"] for r in install_bundled(root / "data", homes=[home])]
 ['ok']
+
+:func:`uninstall_bundled` is the way back:
+
+>>> [r["action"] for r in uninstall_bundled(root / "data", homes=[home])]
+['remove']
 """
 
 from __future__ import annotations
@@ -32,7 +37,7 @@ import warnings
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
-__all__ = ["claude_homes", "install_bundled", "install_counts"]
+__all__ = ["claude_homes", "install_bundled", "install_counts", "uninstall_bundled"]
 
 SKILLS_SUBDIR = "skills"
 AGENTS_SUBDIR = "agents"
@@ -107,8 +112,14 @@ def _assets(source_dir: Path) -> list[tuple[Path, str]]:
     return found
 
 
-def _asset_name(src: Path) -> str:
-    return src.stem if src.is_file() else src.name
+def _asset_name(path: Path) -> str:
+    """The name of the asset at ``path``, in a package or in a home, there or not."""
+    return path.stem if path.parent.name == AGENTS_SUBDIR else path.name
+
+
+def _is_asset(src: Path) -> bool:
+    """Whether the package still ships ``src``."""
+    return os.path.isfile(src if src.parent.name == AGENTS_SUBDIR else src / "SKILL.md")
 
 
 def _is_link(path: Path) -> bool:
@@ -213,11 +224,11 @@ def _has_additions(dest: Path, src: Path) -> bool:
     return bool(closed)
 
 
-def _copied_state(dest: Path, src: Path) -> str:
+def _copied_state(dest: Path, src: Path, *, package: str | None = None) -> str:
     """``"ours"`` for a copy placed here for the same asset and package and not edited
     since, ``"edited"`` for one changed since, else ``""``. A source outside any package
-    has nothing to know its copies by."""
-    package = _package_of(src)
+    has nothing to know its copies by; ``package`` names the one of a source that is gone."""
+    package = package or _package_of(src)
     if package is None or _is_link(dest) or not dest.exists():
         return ""
     marker = _read_marker(dest)
@@ -389,7 +400,7 @@ def _tidy(action: Callable, path: Path, *args) -> None:
     try:
         action(path, *args)
     except OSError as error:
-        warnings.warn(f"installed, but {path} was left behind: {error}", stacklevel=4)
+        warnings.warn(f"done, but {path} was left behind: {error}", stacklevel=4)
 
 
 def _found(dest: Path, *, ours: bool) -> str:
@@ -411,6 +422,7 @@ def install_bundled(
     dry_run: bool = False,
     only: Sequence[str] | None = None,
     copy: bool = False,
+    orphans: bool = False,
 ) -> list[dict]:
     """Install a package's bundled skills and agents into each Claude home.
 
@@ -421,7 +433,8 @@ def install_bundled(
     package upgrades the skill; a copy is also what happens where symlinks fail, and when
     the package runs from a throwaway install, such as ``uvx``, whose files go away).
     A copy placed here is replaced when the package's skill changed, without ``force``,
-    as long as nobody edited it.
+    as long as nobody edited it. ``orphans`` adds a row for each asset placed here that the
+    package no longer ships (dropped or renamed); :func:`uninstall_bundled` removes them.
     Returns one row per (home, asset) with these keys:
 
     - ``home``, ``name``: where and which asset;
@@ -441,6 +454,7 @@ def install_bundled(
         Also what ``force`` does not change: a folder that holds the package itself, and
         a home whose ``skills`` or ``agents`` is a link into a Python package's own data
         folder, or into another git checkout where a real file or folder has that name;
+      - ``"orphan"``: only with ``orphans``: placed for an asset that is no longer there;
       - ``"error"``: it could not be looked at or placed; ``reason`` says why, a warning
         is given, and the other assets go on.
 
@@ -476,17 +490,7 @@ def install_bundled(
     for home in homes:
         for src, rel, name in assets:
             dest = home / rel
-            row = {
-                "home": str(home),
-                "name": name,
-                "kind": "skill" if src.is_dir() else "agent",
-                "action": "error",
-                "source": str(src),
-                "destination": str(dest),
-                "found": "",
-                "method": "",
-                "reason": "",
-            }
+            row = _row(home, src, dest)
             try:
                 ours = _is_ours(dest, src)
                 row["found"] = _found(dest, ours=ours)
@@ -500,7 +504,28 @@ def install_bundled(
                 row["reason"] = str(error)
                 warnings.warn(f"{name} not installed at {dest}: {error}", stacklevel=2)
             rows.append(row)
+    if orphans:
+        gone = uninstall_bundled(source_dir, homes=homes, orphans=True, dry_run=True)
+        rows += [
+            row if row["action"] == "error" else {**row, "action": "orphan"}
+            for row in gone
+        ]
     return rows
+
+
+def _row(home: Path, src: Path, dest: Path) -> dict:
+    """A row about ``dest``, before anything is known of it."""
+    return {
+        "home": str(home),
+        "name": _asset_name(dest),
+        "kind": "agent" if dest.parent.name == AGENTS_SUBDIR else "skill",
+        "action": "error",
+        "source": str(src),
+        "destination": str(dest),
+        "found": "",
+        "method": "",
+        "reason": "",
+    }
 
 
 def _verdict(
@@ -527,9 +552,111 @@ def _verdict(
     return "conflict", "something else there"
 
 
+def _is_link_of(dest: Path, src: Path) -> bool:
+    """Whether the link ``dest`` was placed for ``src``, be ``src`` there or gone."""
+    try:
+        return dest.resolve() == src.resolve() or _is_stale(dest, src)
+    except (OSError, RuntimeError):  # a loop, or closed: somebody else's
+        return False
+
+
+def _entries(home: Path) -> list[tuple[Path, str]]:
+    """``(path, path relative to the home)`` of what may be an asset in ``home``; nothing
+    where its ``skills`` or ``agents`` is a package's own folder."""
+    found = []
+    for subdir, pattern in ((SKILLS_SUBDIR, "*"), (AGENTS_SUBDIR, "*.md")):
+        folder = home / subdir
+        if folder.is_dir() and _belongs_elsewhere(folder, home) != "package":
+            found += [(p, f"{subdir}/{p.name}") for p in sorted(folder.glob(pattern))]
+    return found
+
+
+def _take_away(dest: Path) -> None:
+    """Remove a link or a copy placed here. A copy goes from its name at once, so that a
+    failure half way leaves no half of it there."""
+    if _is_link(dest):
+        _remove(dest)
+        return
+    marker = _marker_path(dest)
+    old = dest.with_name(f".{dest.name}.skill-old-{uuid.uuid4().hex[:8]}")
+    os.rename(dest, old)
+    _tidy(_remove, old)
+    if marker.parent != dest:  # beside it, for a file
+        _tidy(lambda path: path.unlink(missing_ok=True), marker)
+
+
+def uninstall_bundled(
+    source_dir: str | Path,
+    *,
+    homes: Iterable[str | Path] | None = None,
+    package: str | None = None,
+    orphans: bool = False,
+    dry_run: bool = False,
+) -> list[dict]:
+    """Remove from each Claude home what :func:`install_bundled` placed for a package.
+
+    That is: a link to an asset of ``source_dir``, dangling ones included, and a copy with
+    the package's marker that nobody edited. Everything else stays: an edited copy, a
+    folder without a marker, what another package placed. ``orphans`` removes only what
+    was placed for an asset that the package no longer ships (dropped or renamed).
+
+    ``source_dir`` need not exist any more. The copies are then known by ``package``, the
+    name of the import package; by default it is the one that holds ``source_dir``.
+
+    Returns rows with the keys of :func:`install_bundled`, for what was placed here and
+    for whatever else has the name of a bundled asset. ``action`` is ``"remove"`` (removed
+    now, or would be under ``dry_run``), ``"conflict"`` (left alone; ``reason`` says why)
+    or ``"error"``; ``method`` says what was removed, ``"symlink"`` or ``"copy"``.
+
+    >>> uninstall_bundled("/no/such/folder", homes=["/tmp/never-used"])
+    []
+    """
+    source_dir = Path(source_dir).expanduser().resolve()
+    package = package or _package_of(source_dir / SKILLS_SUBDIR / "any")
+    homes = [
+        Path(h).expanduser() for h in (homes if homes is not None else claude_homes())
+    ]
+    rows: list[dict] = []
+    for home in homes:
+        for dest, rel in _entries(home):
+            src = source_dir / rel
+            shipped = _is_asset(src)
+            if shipped and orphans:
+                continue
+            row = _row(home, src, dest)
+            try:
+                if _is_link(dest):
+                    row["found"] = "link"
+                    state = "ours" if _is_link_of(dest, src) else ""
+                else:
+                    row["found"] = (
+                        "copy" if shipped and _is_ours(dest, src) else "other"
+                    )
+                    state = _copied_state(dest, src, package=package)
+                if not state and not shipped:
+                    continue  # nothing to do with this package
+                row["action"] = "remove" if state == "ours" else "conflict"
+                row["reason"] = {
+                    "ours": "placed for this package"
+                    if shipped
+                    else "no longer shipped",
+                    "edited": "edited since it was installed",
+                    "": "not placed by this package",
+                }[state]
+                if state == "ours" and not dry_run:
+                    method = "symlink" if row["found"] == "link" else "copy"
+                    _take_away(dest)
+                    row["method"] = method
+            except (OSError, ValueError) as error:
+                row["action"], row["reason"] = "error", str(error)
+                warnings.warn(f"{dest} not removed: {error}", stacklevel=2)
+            rows.append(row)
+    return rows
+
+
 def install_counts(rows: Iterable[dict]) -> dict[str, int]:
     """Totals of :func:`install_bundled` rows by action, always with these three keys
-    (and ``error`` when there is one).
+    (and ``error`` or ``orphan`` when there is one).
 
     >>> install_counts([{"action": "ok"}, {"action": "install"}, {"action": "ok"}])
     {'install': 1, 'ok': 2, 'conflict': 0}

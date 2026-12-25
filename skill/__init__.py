@@ -30,7 +30,12 @@ from skill.install import (
     install_from_package,
     find_package_skills,
 )
-from skill.bundled import install_bundled, install_counts, claude_homes
+from skill.bundled import (
+    claude_homes,
+    install_bundled,
+    install_counts,
+    uninstall_bundled,
+)
 from skill.wheel import check_wheel_skills, wheel_skills_snippet
 from skill.create import create, scaffold, validate, check_dependencies
 from skill.base import Skill, SkillMeta, SkillInfo
