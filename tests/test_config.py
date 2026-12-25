@@ -13,7 +13,7 @@ class TestSkillConfig:
         assert c.default_scope == 'project'
         assert c.install_method == 'symlink'
         assert c.github_enabled is True
-        assert c.search_cache_ttl == 3600
+        assert not hasattr(c, 'search_cache_ttl')
 
 
 class TestLoadConfig:
@@ -23,10 +23,10 @@ class TestLoadConfig:
 
     def test_loads_from_toml(self, tmp_path):
         p = tmp_path / 'config.toml'
-        p.write_text('default_scope = "global"\nsearch_cache_ttl = 600\n')
+        p.write_text('default_scope = "global"\ngithub_enabled = false\n')
         c = load_config(p)
         assert c.default_scope == 'global'
-        assert c.search_cache_ttl == 600
+        assert c.github_enabled is False
         # Other fields keep defaults
         assert c.install_method == 'symlink'
 
@@ -40,11 +40,11 @@ class TestLoadConfig:
 class TestSaveConfig:
     def test_roundtrip(self, tmp_path):
         p = tmp_path / 'config.toml'
-        original = SkillConfig(default_scope='global', search_cache_ttl=120)
+        original = SkillConfig(default_scope='global', github_enabled=False)
         save_config(original, path=p)
         loaded = load_config(p)
         assert loaded.default_scope == 'global'
-        assert loaded.search_cache_ttl == 120
+        assert loaded.github_enabled is False
 
 
 class TestSerializeToml:
@@ -61,3 +61,26 @@ class TestSerializeToml:
     def test_list(self):
         result = _serialize_toml({'key': ['a', 'b']})
         assert "key = ['a', 'b']" in result
+
+
+class TestDroppedSettings:
+    @pytest.mark.parametrize('table', ['', '[ai]\n'])
+    def test_an_old_config_loads_with_a_warning_for_each(self, tmp_path, table):
+        p = tmp_path / 'config.toml'
+        p.write_text(
+            'default_scope = "global"\n'
+            f'{table}ai_api_key = "not-a-real-key"\nsearch_cache_ttl = 600\n'
+        )
+        with pytest.warns(UserWarning) as told:
+            c = load_config(p)
+        assert c == SkillConfig(default_scope='global')
+        messages = [str(w.message) for w in told]
+        assert [m.split()[0] for m in messages] == ['ai_api_key', 'search_cache_ttl']
+        assert all('no effect' in m and str(p) in m for m in messages)
+        assert 'not-a-real-key' not in ' '.join(messages)
+
+    def test_a_config_saved_again_has_them_no_more(self, tmp_path, recwarn):
+        p = tmp_path / 'config.toml'
+        save_config(SkillConfig(), path=p)
+        assert load_config(p) == SkillConfig()
+        assert not recwarn.list
