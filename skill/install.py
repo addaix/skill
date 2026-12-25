@@ -530,7 +530,8 @@ def _rules_file_state(
 ) -> str:
     """What the rules file at ``dest``, or the skill's section of it when it is shared, is
     to ``skill``, installed there for ``target``: ``"none"`` (nothing there, or a link
-    whose target is gone), else what :func:`_rules_text_state` says (``"foreign"`` for a
+    whose target is gone), ``"broken"`` (a section whose first and last line are not one of
+    each, in that order), else what :func:`_rules_text_state` says (``"foreign"`` for a
     file that cannot be read)."""
     if not dest.exists():
         return "none"
@@ -541,7 +542,7 @@ def _rules_file_state(
     if target.appends:
         section = _section(text, skill.meta.name)
         if section is None:
-            return "none"
+            return "broken" if _section_marks(skill.meta.name)[0] in text else "none"
         text = section[1]
     return _rules_text_state(text, skill, target=target, key=key)
 
@@ -551,7 +552,7 @@ _KEPT_BECAUSE = {
     "ours": "is a link",
     "edited": "was edited since it was installed",
     "other": "was installed for another skill of that name",
-    "foreign": "was not written by this install",
+    "foreign": "has no mark of this install (a person wrote it, or an earlier version)",
 }
 
 
@@ -605,7 +606,10 @@ def _how_to_remove(
         known = False  # uninstall takes a key of the store, and edits no file by a link
     else:
         state = _rules_file_state(path, skill, target=target, key=key)
-        known = state != "other" and (target.appends or state != "foreign")
+        # (a section is there for this skill's name, whoever wrote it: naming it is enough)
+        known = state not in ("other", "broken") and (
+            target.appends or state != "foreign"
+        )
     if known:
         how = f"agent_targets=[{target_name!r}], scope='project'"
         return f"Remove it with uninstall({key!r}, {how})"
@@ -628,9 +632,9 @@ def _legacy_artifacts(
         try:
             if dest is None or not dest.is_file():
                 continue
-            if t.appends and _section(_read_shared(dest), skill_name) is None:
+            if t.appends and _section_marks(skill_name)[0] not in _read_shared(dest):
                 continue
-        except OSError as error:
+        except (OSError, ValueError) as error:
             warnings.warn(
                 f"{dest} could not be read, so it may have a section for "
                 f"{skill_name!r}, which {host} would load as well: {error}",
@@ -1065,7 +1069,9 @@ def install_from_package(
 
     Finds them with :func:`find_package_skills`, validates each (an invalid skill is
     skipped with a warning), and links or copies it to every agent target. Returns
-    ``{skill_name: {agent_target: path}}``. ``agent_targets``, ``scope`` and ``copy``
+    ``{skill_name: {agent_target: path}}``. Where something that is not to be replaced
+    without ``force`` is in the way of a skill, the others are installed all the same, and
+    then ``FileExistsError`` is raised. ``agent_targets``, ``scope`` and ``copy``
     default to the config, as in :func:`install`.
     """
     source = find_package_skills(distribution)
@@ -1081,6 +1087,7 @@ def install_from_package(
                 "or run from within a project directory."
             )
     installed: dict[str, dict[str, Path]] = {}
+    in_the_way: list[str] = []
     for name, skill_dir in _iter_skill_dirs(source):
         skill, unreadable = _load_skill(skill_dir)
         issues = [unreadable] if skill is None else _validate_skill(skill)
@@ -1090,14 +1097,21 @@ def install_from_package(
                 stacklevel=2,
             )
             continue
-        installed[name] = _install_to_targets(
-            skill,
-            skill_dir,
-            targets=targets,
-            scope=scope,
-            project_dir=project_dir,
-            copy=copy,
-            force=force,
+        try:
+            installed[name] = _install_to_targets(
+                skill,
+                skill_dir,
+                targets=targets,
+                scope=scope,
+                project_dir=project_dir,
+                copy=copy,
+                force=force,
+            )
+        except FileExistsError as error:
+            in_the_way.append(f"{name}: {error}")
+    if in_the_way:
+        raise FileExistsError(
+            "\n".join([*in_the_way, f"Installed: {', '.join(installed) or 'none'}."])
         )
     return installed
 
@@ -1109,7 +1123,8 @@ def _section_marks(skill_name: str) -> tuple[str, str]:
 
 def _section(text: str, skill_name: str) -> tuple[str, str, str] | None:
     """``text`` cut in what stands before the section of ``skill_name``, what is between
-    its first and last line, and what stands after it; None when it has not both lines.
+    its first and last line, and what stands after it; None when it has not both lines, or
+    a second first line between them, so that what belongs to the section is not known.
 
     >>> _section("mine\\n<!-- skill:a -->\\nx\\n<!-- /skill:a -->\\n", "a")
     ('mine\\n', 'x\\n', '\\n')
@@ -1117,22 +1132,41 @@ def _section(text: str, skill_name: str) -> tuple[str, str, str] | None:
     first, last = _section_marks(skill_name)
     before, opened, rest = text.partition(first)
     body, closed, after = rest.partition(last)
-    return (before, body.removeprefix("\n"), after) if opened and closed else None
+    if not opened or not closed or first in body:
+        return None
+    return before, body.removeprefix("\n"), after
 
 
-#: A shared file is somebody's own: what is no UTF-8 in it is written back as it was.
+#: A shared file is somebody's own: line ends, and bytes that are no UTF-8, are written
+#: back as they were.
 _SHARED_TEXT = {"encoding": "utf-8", "errors": "surrogateescape"}
+_UTF16_MARKS = ("\udcff\udcfe", "\udcfe\udcff")
 
 
 def _read_shared(path: Path) -> str:
-    return path.read_text(**_SHARED_TEXT)
+    """The text of a shared rules file; ``ValueError`` for UTF-16, which some Windows
+    tools write, and in which a section cannot be written."""
+    text = path.read_bytes().decode(**_SHARED_TEXT)
+    if "\0" in text or text.startswith(_UTF16_MARKS):
+        raise ValueError(f"{path} is not UTF-8 text: save it as UTF-8 first")
+    return text
 
 
 def _write_shared(path: Path, text: str) -> None:
-    text.encode(
-        **_SHARED_TEXT
-    )  # what cannot be written fails before the file is emptied
-    path.write_text(text, **_SHARED_TEXT)
+    data = text.encode(**_SHARED_TEXT)  # before the file is emptied
+    path.write_bytes(data)
+
+
+def _line_end(text: str) -> str:
+    """The line end of ``text``, by its first line; the system's own when it has none.
+
+    >>> _line_end("a\\r\\nb\\n"), _line_end("a\\n")
+    ('\\r\\n', '\\n')
+    """
+    first_line, found, _ = text.partition("\n")
+    if not found:
+        return os.linesep
+    return "\r\n" if first_line.endswith("\r") else "\n"
 
 
 def _write_section(
@@ -1148,28 +1182,34 @@ def _write_section(
     ``path``: where that section stands, else at the end. It is stamped as a rules file of
     its own is, and one that is not ours or was edited raises ``FileExistsError`` unless
     ``force``. So does, ``force`` or not, one that lost its last line: where it ends, and
-    what follows is somebody's own, is not known."""
+    what follows is somebody's own, is not known. A skill whose text quotes one of the two
+    lines raises ``ValueError``."""
     text = _read_shared(path) if path.exists() else ""
     first, last = _section_marks(skill.meta.name)
-    found = _section(text, skill.meta.name)
-    if found is None and first in text:
-        raise FileExistsError(
-            f"The section {first} of {path} has no last line. "
-            f"Put {last} back where it ends, or remove what is left of it."
-        )
     state = _rules_file_state(path, skill, target=target, key=key)
+    if state == "broken":
+        raise FileExistsError(
+            f"In {path}, {first} has no {last} of its own after it, so where that section "
+            "ends is not known. Add that line, or remove what is left of the section."
+        )
     if state not in ("none", "ours") and not force:
         raise FileExistsError(
             f"The section {first} of {path} {_KEPT_BECAUSE[state]}. "
             "Use force=True to overwrite it."
         )
-    if found is not None:
-        before, _, after = found
+    if first in content or last in content:
+        raise ValueError(
+            f"The skill {skill.meta.name!r} quotes {first} or {last}, so it cannot be a "
+            f"section of {path}: install it for the host itself, {target.host_name!r}"
+        )
+    eol = _line_end(text)
+    if state == "none":
+        before, after = text.rstrip() + eol * 2 if text.strip() else "", eol
     else:
-        before, after = f"{text.rstrip()}\n\n" if text.strip() else "", "\n"
-    text = f"{before}{first}\n{_stamped(content, skill=skill, key=key)}{last}{after}"
+        before, _, after = _section(text, skill.meta.name)
+    section = f"{first}\n{_stamped(content, skill=skill, key=key)}{last}"
     path.parent.mkdir(parents=True, exist_ok=True)
-    _write_shared(path, text)
+    _write_shared(path, before + section.replace("\n", eol) + after)
 
 
 def uninstall(
@@ -1190,9 +1230,10 @@ def uninstall(
     them removes it for all (a warning names the others). Only an installation of this
     skill (a link to it or a copy of it) is removed; anything else at that path, such
     as a skill of the same name written by hand or by another installer, is left alone
-    with a warning. So is a copied folder edited since it was installed; a rules file, or
-    a section of a shared one, that this package wrote for the skill goes with its edits
-    when its own target (``cursor-rules``, ``gemini-md``) is named.
+    with a warning. So is a copied folder edited since it was installed; a rules file
+    this package wrote goes with its edits when its own target (``cursor-rules``) is named.
+    So does the section of the skill's name in a shared file (``gemini-md``), whoever wrote
+    it, unless it was installed for another skill.
     """
     if store is None:
         store = LocalSkillStore()
@@ -1236,18 +1277,24 @@ def uninstall(
                     stacklevel=2,
                 )
                 continue
-            state = _rules_file_state(dest, skill, target=target, key=key)
-            if state == "none":
+            if not dest.is_file():
                 continue
-            if state == "other":
+            state = _rules_file_state(dest, skill, target=target, key=key)
+            kept = {
+                "other": f"is not an installation of {key!r}",
+                "broken": "has no last line of its own, so where it ends is not known",
+            }.get(state)
+            try:
+                if state != "none" and not kept:
+                    _remove_section(dest, skill_name)
+                    removed[target_name] = dest
+            except (OSError, ValueError) as error:
+                kept = f"could not be removed: {error}"
+            if kept:
                 warnings.warn(
-                    f"The section {skill_name!r} of {dest} is not an installation of "
-                    f"{key!r}; leaving it alone",
+                    f"The section {skill_name!r} of {dest} {kept}; leaving it alone",
                     stacklevel=2,
                 )
-                continue
-            _remove_section(dest, skill_name)
-            removed[target_name] = dest
         elif dest in removed.values():
             removed[target_name] = dest  # a shared folder, already removed in this call
         elif dest.exists() or dest.is_symlink():
@@ -1528,6 +1575,7 @@ def link_skills(
 
 def _remove_section(path: Path, skill_name: str) -> None:
     """Remove a skill's section, which must be there, from a shared rules file."""
-    before, _, after = _section(_read_shared(path), skill_name)
-    text = (before + after).strip()
-    _write_shared(path, f"{text}\n" if text else "")
+    text = _read_shared(path)
+    before, _, after = _section(text, skill_name)
+    left = (before + after).strip()
+    _write_shared(path, left + _line_end(text) if left else "")

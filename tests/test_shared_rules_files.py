@@ -1,15 +1,20 @@
 """A skill's section of a rules file that all skills share (Copilot, Gemini)."""
 
+import os
+import sys
 from pathlib import Path
 
 import pytest
 
 from skill.base import Skill, SkillMeta
-from skill.install import agent_targets, install, uninstall
+from skill.install import agent_targets, install, install_from_package, uninstall
 from skill.stores import LocalSkillStore
 from skill.translate import translators
 
-SHARED = {"copilot-instructions": ".github/copilot-instructions.md", "gemini-md": "GEMINI.md"}
+SHARED = {
+    "copilot-instructions": ".github/copilot-instructions.md",
+    "gemini-md": "GEMINI.md",
+}
 HOSTS = {"copilot-instructions": "copilot", "gemini-md": "gemini"}
 MINE = "# My own rules – tabs\n"
 START, END = "<!-- skill:lint -->", "<!-- /skill:lint -->"
@@ -130,7 +135,13 @@ def test_a_section_without_its_last_line_is_never_replaced(case):
     for force in (False, True):
         with pytest.raises(FileExistsError, match="/skill:lint"):
             install("alice/lint", force=force, **kw)
-    assert uninstall("alice/lint", **kw) == {}
+    target, *_ = case
+    for named in (target, HOSTS[target]):
+        with pytest.warns(UserWarning, match="lint") as told:
+            assert uninstall("alice/lint", **{**kw, "agent_targets": [named]}) == {}
+        assert not any(
+            "uninstall(" in str(w.message) for w in told
+        )  # it would not help
     assert read(dest) == before
 
 
@@ -168,24 +179,33 @@ def test_bytes_that_are_no_utf8_stay_as_they_are(case):
     assert dest.read_bytes().strip() == b"caf\xe9"
 
 
+def close(monkeypatch, path):
+    """``path`` cannot be read (modes do not stop every user, nor Windows)."""
+    for name in ("read_text", "read_bytes"):
+
+        def closed(self, *args, _read=getattr(Path, name), **kwargs):
+            if self == path:
+                raise PermissionError(13, "Permission denied", str(self))
+            return _read(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, name, closed)
+
+
 def test_a_shared_file_that_cannot_be_read_does_not_stop_the_other_hosts(
     case, monkeypatch
 ):
     target, dest, _, kw = case
     dest.write_text(MINE, encoding="utf-8")
-    read_text = Path.read_text
-
-    def closed(self, *args, **kwargs):
-        if self == dest:
-            raise PermissionError(13, "Permission denied", str(self))
-        return read_text(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "read_text", closed)
+    close(monkeypatch, dest)
     hosts = [HOSTS[target], "claude-code"]
     with pytest.warns(UserWarning, match="could not be read"):
-        assert set(install("alice/lint", **{**kw, "agent_targets": hosts})) == set(hosts)
+        assert set(install("alice/lint", **{**kw, "agent_targets": hosts})) == set(
+            hosts
+        )
     with pytest.warns(UserWarning, match="could not be read"):
-        assert set(uninstall("alice/lint", **{**kw, "agent_targets": hosts})) == set(hosts)
+        assert set(uninstall("alice/lint", **{**kw, "agent_targets": hosts})) == set(
+            hosts
+        )
 
 
 def test_a_text_that_cannot_be_written_leaves_the_file_as_it_was(case, monkeypatch):
@@ -197,3 +217,111 @@ def test_a_text_that_cannot_be_written_leaves_the_file_as_it_was(case, monkeypat
     with pytest.raises(UnicodeEncodeError):
         install("alice/lint", **kw)
     assert read(dest) == MINE
+
+
+@pytest.mark.parametrize("by_host", [False, True])
+def test_what_is_around_a_section_outlives_it(case, by_host):
+    target, dest, _, kw = case
+    install("alice/lint", **kw)
+    dest.write_text(f"above\n\n{read(dest)}\nbelow\n", encoding="utf-8")
+    named = {**kw, "agent_targets": [HOSTS[target]]} if by_host else kw
+    assert uninstall("alice/lint", **named) == {target: dest}
+    assert read(dest).split() == ["above", "below"]
+
+
+def test_text_between_a_stray_first_line_and_a_section_is_kept(case):
+    """What is between the two first lines may be somebody's own."""
+    target, dest, _, kw = case
+    install("alice/lint", **kw)
+    dest.write_text(f"{START}\nmy own text\n{read(dest)}", encoding="utf-8")
+    before = read(dest)
+    for force in (False, True):
+        with pytest.raises(FileExistsError, match="is not known"):
+            install("alice/lint", force=force, **kw)
+    for named in (target, HOSTS[target]):
+        with pytest.warns(UserWarning):
+            assert uninstall("alice/lint", **{**kw, "agent_targets": [named]}) == {}
+    assert read(dest) == before
+
+
+@pytest.mark.parametrize("quoted", [START, END])
+def test_a_skill_that_quotes_its_own_lines_is_not_written(case, quoted):
+    _, dest, store, kw = case
+    put(store, "alice/lint", f"Look for {quoted} in the file.")
+    with pytest.raises(ValueError, match="quotes"):
+        install("alice/lint", **kw)
+    assert not dest.exists()
+
+
+def test_line_ends_stay_as_they_are(case):
+    _, dest, store, kw = case
+    dest.write_bytes(b"one\r\ntwo\r\n")
+    for body in ("Use ruff.", "Use ruff.", "Use ruff 2."):
+        put(store, "alice/lint", body)
+        install("alice/lint", **kw)  # known again, whatever its line ends
+    data = dest.read_bytes()
+    assert data.startswith(b"one\r\ntwo\r\n") and b"Use ruff 2." in data
+    assert data.count(b"\n") == data.count(b"\r\n")
+    uninstall("alice/lint", **kw)
+    assert dest.read_bytes() == b"one\r\ntwo\r\n"
+    dest.write_bytes(b"one\ntwo\r\n")
+    install("alice/lint", **kw)
+    assert dest.read_bytes().startswith(b"one\ntwo\n\n<!--")
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be"])
+def test_a_file_in_utf16_is_left_alone(case, encoding):
+    target, dest, _, kw = case
+    before = "# mine\r\nmy rules\r\n".encode(encoding)
+    dest.write_bytes(before)
+    with pytest.raises(ValueError, match="UTF-8"):
+        install("alice/lint", **kw)
+    assert uninstall("alice/lint", **kw) == {}
+    with pytest.warns(UserWarning, match="UTF-8"):
+        install("alice/lint", **{**kw, "agent_targets": [HOSTS[target]]})
+    assert dest.read_bytes() == before
+
+
+def test_uninstall_goes_on_after_a_shared_file_it_cannot_change(case, monkeypatch):
+    target, dest, _, kw = case
+    kw["agent_targets"] = [target, "claude-code"]
+    install("alice/lint", **kw)
+    with monkeypatch.context() as patched:
+        close(patched, dest)
+        with pytest.warns(UserWarning, match="could not be"):
+            assert set(uninstall("alice/lint", **kw)) == {"claude-code"}
+    dest.unlink()
+    dest.mkdir()  # a folder of that name
+    install("alice/lint", **{**kw, "agent_targets": ["claude-code"]})
+    assert set(uninstall("alice/lint", **kw)) == {"claude-code"}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="links")
+def test_uninstall_for_the_host_edits_nothing_through_a_link(case, tmp_path):
+    target, dest, _, kw = case
+    install("alice/lint", **kw)
+    canonical = dest.rename(tmp_path / "AGENTS.md")
+    dest.symlink_to(canonical)
+    before = read(canonical)
+    assert uninstall("alice/lint", **{**kw, "agent_targets": [HOSTS[target]]}) == {}
+    assert read(canonical) == before
+
+
+def test_the_other_skills_of_a_package_are_installed(case, tmp_path, monkeypatch):
+    """An older section in the way of one skill does not stop the next ones."""
+    target, dest, store, kw = case
+    del kw["store"]
+    module = sys.modules["skill.install"]
+    monkeypatch.setattr(
+        module, "find_package_skills", lambda _: tmp_path / "store/alice"
+    )
+    kw["agent_targets"] = [target, "claude-code"]
+    dest.write_text("<!-- skill:greet -->\nolder\n<!-- /skill:greet -->\n")
+    with pytest.raises(
+        FileExistsError, match="greet: .*earlier version(.|\n)*Installed: lint"
+    ):
+        install_from_package("demo", **kw)
+    assert "alice/lint says" in read(dest) and "older" in read(dest)
+    assert (tmp_path / "project/.claude/skills/lint").exists()
+    installed = install_from_package("demo", force=True, **kw)
+    assert set(installed) == {"greet", "lint"} and "older" not in read(dest)
