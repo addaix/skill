@@ -4,6 +4,7 @@ import errno
 import json
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -456,15 +457,65 @@ def test_two_folders_of_one_package(tmp_path, home):
     assert actions(uninstall_bundled(one, homes=[home])) == {"aa": "remove"}
 
 
-def test_a_copy_of_an_earlier_version_goes(data, home):
+def test_a_copy_of_an_earlier_version(data, home):
+    """Its marker says less: enough for what is shipped, and not for what was dropped."""
     install_bundled(data, homes=[home], copy=True)
     for file in [*home.rglob(bundled.MARKER), *home.rglob(f".*{bundled.MARKER}")]:
         noted = json.loads(file.read_text())
         noted.pop("root", None)
         file.write_text(json.dumps(noted))
-    drop(data)
-    rows = uninstall_bundled(data, homes=[home], orphans=True)
-    assert actions(rows) == {"alpha": "remove", "scout": "remove"}
+    (data / "agents/scout.md").unlink()
+    rows = uninstall_bundled(data, homes=[home])
+    assert actions(rows) == {"alpha": "remove", "scout": "conflict"}
+
+
+@pytest.mark.parametrize("gone", [False, True])
+def test_a_package_that_is_gone_takes_no_others(tmp_path, home, gone):
+    one, two = (part(tmp_path, p, p, s) for p, s in (("one", "aa"), ("two", "bb")))
+    for source in (one, two):
+        install_bundled(source, homes=[home], copy=True)
+    if gone:
+        shutil.rmtree(one.parent)
+    rows = uninstall_bundled(one, homes=[home], package="assets")
+    assert actions(rows) == {"aa": "remove"}
+
+
+def test_a_package_that_moved_its_folder(tmp_path, home):
+    old = part(tmp_path, "demo", "1", "aa", "data", init=False)
+    part(tmp_path, "demo", "1", "bb", "data", init=False)
+    install_bundled(old, homes=[home], copy=True)
+    new = part(tmp_path, "demo", "1", "aa", "extra", init=False)
+    assert uninstall_bundled(new, homes=[home], orphans=True) == []  # still shipped
+    shutil.rmtree(old)
+    told = install_bundled(new, homes=[home], copy=True, orphans=True)
+    assert actions(told) == {"aa": "ok", "bb": "orphan"}
+    rows = uninstall_bundled(new, homes=[home])
+    assert actions(rows) == {"aa": "remove", "bb": "remove"}
+
+
+def test_a_source_with_broken_links_is_not_a_source_that_dropped_all(data, home):
+    install_bundled(data, homes=[home], copy=True)
+    shutil.rmtree(data / "skills/alpha")
+    link(data / "skills/alpha", data / "nowhere")
+    assert uninstall_bundled(data, homes=[home], orphans=True) == []
+    shutil.rmtree(data / "skills")
+    link(data / "skills", data / "nowhere")
+    with pytest.raises(ValueError, match="is not known"):
+        uninstall_bundled(data, homes=[home], orphans=True)
+
+
+def test_a_link_to_a_file_that_is_no_asset_stays(data, home):
+    (data / "skills/README.md").write_text("about these skills")
+    link(home / "skills/README.md", data / "skills/README.md")
+    assert uninstall_bundled(data, homes=[home]) == []
+
+
+def test_a_package_at_the_root_of_the_disk_has_an_end(monkeypatch):
+    monkeypatch.setattr(
+        type(Path()), "is_file", lambda self: self.name == "__init__.py"
+    )
+    source = Path(Path.cwd().anchor, "demo", "data", "skills", "alpha")
+    assert bundled._root_of(source).endswith("demo/data")
 
 
 def test_a_link_to_a_folder_that_is_no_skill_stays(data, home):
@@ -545,3 +596,15 @@ def test_what_a_link_says_on_windows(data, home, monkeypatch):
     monkeypatch.setattr(os, "readlink", lambda path: "\\\\?\\" + readlink(path))
     rows = uninstall_bundled(data, homes=[home], dry_run=True)
     assert actions(rows) == {"alpha": "remove", "scout": "remove"}
+
+
+@pytest.mark.parametrize(
+    "said, path",
+    [
+        ("\\\\?\\C:\\x\\alpha", "C:\\x\\alpha"),
+        ("\\\\?\\UNC\\srv\\x\\alpha", "\\\\srv\\x\\alpha"),
+        ("/x/alpha", "/x/alpha"),
+    ],
+)
+def test_the_prefixes_of_windows(said, path):
+    assert bundled._without_prefix(said) == path

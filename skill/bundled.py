@@ -119,12 +119,12 @@ def _asset_name(path: Path) -> str:
 
 def _is_asset(src: Path) -> bool:
     """Whether the package still ships ``src``; so it is taken to where that cannot be
-    known (closed, or a disk that fails)."""
+    known (closed, a disk that fails, or a broken link in the source)."""
     try:
         file = src if src.parent.name == AGENTS_SUBDIR else src / "SKILL.md"
         return stat.S_ISREG(file.stat().st_mode)
     except (FileNotFoundError, NotADirectoryError):
-        return False
+        return _is_link(src)
     except (OSError, ValueError):
         return True
 
@@ -224,7 +224,7 @@ def _root_of(src: Path) -> str | None:
     top = _package_folder(src)
     if top is None:
         return None
-    while (top.parent / "__init__.py").is_file():
+    while top != top.parent and (top.parent / "__init__.py").is_file():
         top = top.parent
     return src.parents[1].relative_to(top.parent).as_posix()
 
@@ -597,7 +597,7 @@ def _check_source(source_dir: Path) -> None:
     """Raise unless what ``source_dir`` ships can be known: of a mistyped folder, or a
     closed one, every asset would seem to be dropped."""
     folders = [source_dir / subdir for subdir in (SKILLS_SUBDIR, AGENTS_SUBDIR)]
-    folders = [folder for folder in folders if not _is_gone(folder)]
+    folders = [f for f in folders if _is_link(f) or not _is_gone(f)]
     if not folders or not all(folder.is_dir() for folder in folders):
         raise ValueError(
             f"{source_dir} has no {SKILLS_SUBDIR!r} or {AGENTS_SUBDIR!r} folder, so what "
@@ -605,6 +605,13 @@ def _check_source(source_dir: Path) -> None:
         )
     for folder in folders:
         os.listdir(folder)
+
+
+def _without_prefix(said: str) -> str:
+    """What a link says, without what Windows puts before a long path."""
+    if said.startswith("\\\\?\\UNC\\"):  # a network share
+        return "\\\\" + said[8:]
+    return said.removeprefix("\\\\?\\")
 
 
 def _is_link_of(dest: Path, src: Path, package: str | None) -> bool:
@@ -615,15 +622,13 @@ def _is_link_of(dest: Path, src: Path, package: str | None) -> bool:
     asset of the same package elsewhere counts when that install is gone (a removed
     environment) or a throwaway one.
     """
-    said = os.readlink(dest)  # (with a prefix on Windows)
-    said = said.replace("\\\\?\\UNC\\", "\\\\", 1).removeprefix("\\\\?\\")
-    target = Path(said)
+    target = Path(_without_prefix(os.readlink(dest)))
     if not target.is_absolute():
         return False
     try:
         real = target.parent.resolve() / target.name
         if real == src.parent.resolve() / src.name:
-            if _is_asset(src) or not src.is_dir():
+            if _is_asset(src) or _is_gone(src):
                 return True
             left = os.listdir(src)  # no skill, but maybe a folder that skills share
             return not set(left) - _left_out(src, left)
@@ -642,18 +647,26 @@ def _placed_state(dest: Path, src: Path, package: str | None) -> str:
     """``"ours"`` for a link or an unedited copy placed for ``src``, ``"edited"`` for a
     copy changed since, ``"unknown"`` for a copy that may be ours, but its marker does not
     tell: it was made from a source outside any package, as ``src`` is, or by an earlier
-    version, which noted ``assets`` for ``demo/assets``. Else ``""``."""
+    version, which noted less, of an asset that is not there any more. Else ``""``."""
     if _is_link(dest):
         return "ours" if _is_link_of(dest, src, package) else ""
     state, root = _copied_state(dest, src, package=package), _root_of(src)
     marker = _read_marker(dest)
-    if root is None:
-        placed = [marker.get(k, "") for k in ("key", "name", "package")]
-        return state or ("unknown" if placed == [None, _asset_name(src), None] else "")
-    if state and marker.get("root") is None:
-        whole = package == Path(root).parts[0]
-        return state if whole or _is_asset(src) else "unknown"
-    return state if marker.get("root") == root else ""
+    noted = str(marker.get("root") or "")
+    if state and noted:
+        here = src.parents[1].as_posix()
+        if here.endswith(f"/{noted}"):
+            return state
+        if root is None or Path(noted).parts[0] != Path(root).parts[0]:
+            return ""
+        # placed from another folder of the package, which may ship it still
+        there = Path(here.removesuffix(root), noted, src.parent.name, src.name)
+        return "" if _is_asset(there) else state
+    if state:
+        return state if root is None or _is_asset(src) else "unknown"
+    placed = [marker.get(k, "") for k in ("key", "name", "package")]
+    ours_maybe = root is None and placed == [None, _asset_name(src), None]
+    return "unknown" if ours_maybe else ""
 
 
 def _entries(folder: Path, home: Path, source: Path) -> list[Path]:
@@ -699,8 +712,9 @@ def uninstall_bundled(
     lead to where the package was installed before), and a copy with the package's marker
     that nobody edited. Everything else stays: an edited copy, a folder without a marker, a
     link through another link, what another package placed (or this one, from another
-    folder of it), and a copy of a source that is in no package, since nothing tells whose
-    it is. ``orphans`` removes only what was placed for an asset that the package no longer
+    folder that still ships it), and a copy whose marker does not tell whose it is: of a
+    source that is in no package, or made by an earlier version of this installer for an
+    asset that is no longer there. ``orphans`` removes only what was placed for an asset that the package no longer
     ships (dropped or renamed); it raises ``ValueError`` for a ``source_dir`` without a
     ``skills`` or ``agents`` folder.
 
