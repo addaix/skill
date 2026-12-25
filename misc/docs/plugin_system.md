@@ -30,6 +30,7 @@ An `AgentTarget` describes where an AI agent expects skills to be installed.
 | `project_path` | `str \| None` | Template for project install path. Supports `{project}`, `{name}`. |
 | `format` | `str` | Output format key (must match a translator if `needs_translation=True`). Default: `'skill.md'`. |
 | `needs_translation` | `bool` | Whether the skill must be translated before installation. Default: `False`. |
+| `appends` | `bool` | Whether the translation is a section of one file shared by all skills. Default: `False`. |
 
 **Example**:
 
@@ -56,6 +57,8 @@ A translator converts a `Skill` object to a target-format string.
 **Contract**: `Callable[[Skill], str]`
 
 The function receives a `Skill` and returns the translated content as a string. If the translation is lossy, emit a `warnings.warn()` describing what was dropped.
+
+A rules file in Markdown (`.md`, `.mdc`), and a skill's section of a shared one, is stamped with a digest, so that `install` knows it again and refreshes it when the skill changes. A file in any other format has no stamp: once the skill has changed, `install` refuses to replace it without `force=True`.
 
 **Example**:
 
