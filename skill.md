@@ -1,4 +1,4 @@
-> built 2026-12-25 04:11 UTC from a296bcc (master) · skill 0.1.54. Details: build_info.json
+> built 2026-12-25 04:14 UTC from cc300f4 (master) · skill 0.1.55. Details: build_info.json
 
 # index.html.md
 
@@ -1284,8 +1284,10 @@ was installed.
   * **copy** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Copy (True) or symlink (False). Defaults to config’s `install_method`.
   * **force** ([`bool`](https://docs.python.org/3/builtins/functions.html#bool)) – If True, overwrite existing files/links. Without it, whatever this package did
     not install for the same skill, or was edited since, raises `FileExistsError`,
-    rules files included. A skill’s section of a shared file (`copilot-instructions`,
-    `gemini-md`) is always rewritten.
+    rules files and a skill’s section of a shared one (`copilot-instructions`,
+    `gemini-md`) included. So does, once the skill has changed, a file that a
+    registered translator writes in another format than Markdown. Not even with it is
+    a section replaced whose first or last line is missing (`FileExistsError`).
   * **project_dir** ([`Path`](https://docs.python.org/3/library/pathlib.html#pathlib.Path) | [`str`](https://docs.python.org/3/builtins/stdtypes.html#str) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Project root. Auto-detected if None.
   * **store** ([`LocalSkillStore`](_autosummary/skill.stores.html.md#skill.stores.LocalSkillStore) | [`None`](https://docs.python.org/3/builtins/constants.html#None)) – Skill store to read from. Uses default if None.
 * **Return type:**
@@ -2873,18 +2875,16 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-25 04:11 UTC** from commit a296bcc on branch master, for **skill 0.1.54** (from pyproject.toml).
+This documentation was built on **2026-12-25 04:14 UTC** from commit cc300f4 on branch master, for **skill 0.1.55** (from pyproject.toml).
 
-#### WARNING
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.54) is behind the latest release on PyPI (0.1.55): `pip install skill` gives newer code than these docs describe.
+#### NOTE
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | a296bcc944a9e903f958698c7b1752e208ee8614 |
+| Commit              | cc300f4c2a721288487eef02cff6bff3003760ef |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2895,9 +2895,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51722241188                                                                   |
+| Run          | 51722671500                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | a296bcc944a9e903f958698c7b1752e208ee8614 (in the history of the built commit) |
+| Event commit | cc300f4c2a721288487eef02cff6bff3003760ef (in the history of the built commit) |
 
 ## Tools
 
@@ -2922,13 +2922,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.55, newer than the documented version (0.1.54).
+Latest release: 0.1.55, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout a296bcc944a9e903f958698c7b1752e208ee8614
+git checkout cc300f4c2a721288487eef02cff6bff3003760ef
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

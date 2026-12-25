@@ -5,19 +5,17 @@ orphan: true
 
 # About this build
 
-This documentation was built on **2026-12-25 04:11 UTC** from commit <a href="https://github.com/addaix/skill/commit/a296bcc944a9e903f958698c7b1752e208ee8614"><code>a296bcc</code></a> on branch <code>master</code>, for **skill 0.1.54** (from <code>pyproject.toml</code>).
+This documentation was built on **2026-12-25 04:14 UTC** from commit <a href="https://github.com/addaix/skill/commit/cc300f4c2a721288487eef02cff6bff3003760ef"><code>cc300f4</code></a> on branch <code>master</code>, for **skill 0.1.55** (from <code>pyproject.toml</code>).
 
-:::{warning}
-The documentation and the package may be misaligned:
-
-- The documented version (0.1.54) is behind the latest release on PyPI (0.1.55): `pip install skill` gives newer code than these docs describe.
+:::{note}
+Nothing suggests a mismatch: the tree was clean at the commit above, and the documented version is the one on PyPI.
 :::
 
 ## Source
 
 | | |
 |---|---|
-| Commit | <a href="https://github.com/addaix/skill/commit/a296bcc944a9e903f958698c7b1752e208ee8614"><code>a296bcc944a9e903f958698c7b1752e208ee8614</code></a> |
+| Commit | <a href="https://github.com/addaix/skill/commit/cc300f4c2a721288487eef02cff6bff3003760ef"><code>cc300f4c2a721288487eef02cff6bff3003760ef</code></a> |
 | Branch | <code>master</code> |
 | Tags at this commit | none |
 | Working tree | clean |
@@ -28,9 +26,9 @@ The documentation and the package may be misaligned:
 | | |
 |---|---|
 | Repository | <code>addaix/skill</code> |
-| Run | <a href="https://github.com/addaix/skill/actions/runs/51722241188">51722241188</a> |
+| Run | <a href="https://github.com/addaix/skill/actions/runs/51722671500">51722671500</a> |
 | Ref | <code>refs/heads/master</code> |
-| Event commit | <code>a296bcc944a9e903f958698c7b1752e208ee8614</code> (in the history of the built commit) |
+| Event commit | <code>cc300f4c2a721288487eef02cff6bff3003760ef</code> (in the history of the built commit) |
 
 ## Tools
 
@@ -55,13 +53,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: <a href="https://pypi.org/project/skill/0.1.55/">0.1.55</a>, newer than the documented version (0.1.54).
+Latest release: <a href="https://pypi.org/project/skill/0.1.55/">0.1.55</a>, the same as the documented version.
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout a296bcc944a9e903f958698c7b1752e208ee8614
+git checkout cc300f4c2a721288487eef02cff6bff3003760ef
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```
