@@ -11,4 +11,5 @@ skill.bundled
       claude_homes
       install_bundled
       install_counts
+      uninstall_bundled
    

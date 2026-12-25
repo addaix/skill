@@ -154,6 +154,11 @@ runtime dependencies can copy this file instead of depending on <code class="doc
 </span><span id="line-9"><span class="go">['ok']</span>
 </span></code></pre></div>
 </div>
+<p><a class="reference internal" href="#skill.bundled.uninstall_bundled" title="skill.bundled.uninstall_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">uninstall_bundled()</span></code></a> is the way back:</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="p">[</span><span class="n">r</span><span class="p">[</span><span class="s2">"action"</span><span class="p">]</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">uninstall_bundled</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"data"</span><span class="p">,</span> <span class="n">homes</span><span class="o">=</span><span class="p">[</span><span class="n">home</span><span class="p">])]</span>
+</span><span id="line-2"><span class="go">['remove']</span>
+</span></code></pre></div>
+</div>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
@@ -164,7 +169,10 @@ runtime dependencies can copy this file instead of depending on <code class="doc
 <td><p>Install a package's bundled skills and agents into each Claude home.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="#skill.bundled.install_counts" title="skill.bundled.install_counts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">install_counts</span></code></a>(rows)</p></td>
-<td><p>Totals of <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a> rows by action, always with these three keys (and <code class="docutils literal notranslate"><span class="pre">error</span></code> when there is one).</p></td>
+<td><p>Totals of <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a> rows by action, always with these three keys (and <code class="docutils literal notranslate"><span class="pre">error</span></code> or <code class="docutils literal notranslate"><span class="pre">orphan</span></code> when there is one).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#skill.bundled.uninstall_bundled" title="skill.bundled.uninstall_bundled"><code class="xref py py-obj docutils literal notranslate"><span class="pre">uninstall_bundled</span></code></a>(source_dir, *[, homes, ...])</p></td>
+<td><p>Remove from each Claude home what <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a> placed for a package.</p></td>
 </tr>
 </tbody>
 </table>
@@ -187,7 +195,7 @@ folder. <code class="docutils literal notranslate"><span class="pre">CLAUDE_CONF
 </dd></dl>
 <dl class="py function">
 <dt class="sig sig-object py" id="skill.bundled.install_bundled">
-<span class="sig-prename descclassname"><span class="pre">skill.bundled.</span></span><span class="sig-name descname"><span class="pre">install_bundled</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_dir</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">homes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">copy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/bundled.html#install_bundled"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.bundled.install_bundled" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.bundled.install_bundled'">¶</a></dt>
+<span class="sig-prename descclassname"><span class="pre">skill.bundled.</span></span><span class="sig-name descname"><span class="pre">install_bundled</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_dir</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">homes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">force</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">only</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">copy</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orphans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/bundled.html#install_bundled"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.bundled.install_bundled" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.bundled.install_bundled'">¶</a></dt>
 <dd><p>Install a package’s bundled skills and agents into each Claude home.</p>
 <p><code class="docutils literal notranslate"><span class="pre">source_dir</span></code> holds <code class="docutils literal notranslate"><span class="pre">skills/&lt;name&gt;/</span></code> directories and/or <code class="docutils literal notranslate"><span class="pre">agents/&lt;name&gt;.md</span></code> files
 (a package’s <code class="docutils literal notranslate"><span class="pre">data</span></code> folder). <code class="docutils literal notranslate"><span class="pre">homes</span></code> defaults to <a class="reference internal" href="#skill.bundled.claude_homes" title="skill.bundled.claude_homes"><code class="xref py py-func docutils literal notranslate"><span class="pre">claude_homes()</span></code></a>. <code class="docutils literal notranslate"><span class="pre">only</span></code>
@@ -196,7 +204,9 @@ names the assets to install (default: all); an unknown name raises <code class="
 package upgrades the skill; a copy is also what happens where symlinks fail, and when
 the package runs from a throwaway install, such as <code class="docutils literal notranslate"><span class="pre">uvx</span></code>, whose files go away).
 A copy placed here is replaced when the package’s skill changed, without <code class="docutils literal notranslate"><span class="pre">force</span></code>,
-as long as nobody edited it.
+as long as nobody edited it. <code class="docutils literal notranslate"><span class="pre">orphans</span></code> adds a row for each asset placed here that the
+package no longer ships (dropped or renamed), whatever <code class="docutils literal notranslate"><span class="pre">only</span></code> says;
+<a class="reference internal" href="#skill.bundled.uninstall_bundled" title="skill.bundled.uninstall_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">uninstall_bundled()</span></code></a> removes them, except those edited since.
 Returns one row per (home, asset) with these keys:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">home</span></code>, <code class="docutils literal notranslate"><span class="pre">name</span></code>: where and which asset;</p></li>
@@ -216,6 +226,8 @@ A dangling link at that name (its target gone) is not a conflict: it is replaced
 Also what <code class="docutils literal notranslate"><span class="pre">force</span></code> does not change: a folder that holds the package itself, and
 a home whose <code class="docutils literal notranslate"><span class="pre">skills</span></code> or <code class="docutils literal notranslate"><span class="pre">agents</span></code> is a link into a Python package’s own data
 folder, or into another git checkout where a real file or folder has that name;</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">"orphan"</span></code>: only with <code class="docutils literal notranslate"><span class="pre">orphans</span></code>: placed for an asset that is no longer there;
+<code class="docutils literal notranslate"><span class="pre">reason</span></code> is <code class="docutils literal notranslate"><span class="pre">no</span> <span class="pre">longer</span> <span class="pre">shipped</span></code>, or why <a class="reference internal" href="#skill.bundled.uninstall_bundled" title="skill.bundled.uninstall_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">uninstall_bundled()</span></code></a> leaves it;</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">"error"</span></code>: it could not be looked at or placed; <code class="docutils literal notranslate"><span class="pre">reason</span></code> says why, a warning
 is given, and the other assets go on.</p></li>
 </ul>
@@ -242,7 +254,7 @@ source whatever the current directory is later.</p>
 <dt class="sig sig-object py" id="skill.bundled.install_counts">
 <span class="sig-prename descclassname"><span class="pre">skill.bundled.</span></span><span class="sig-name descname"><span class="pre">install_counts</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rows</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/bundled.html#install_counts"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.bundled.install_counts" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.bundled.install_counts'">¶</a></dt>
 <dd><p>Totals of <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a> rows by action, always with these three keys
-(and <code class="docutils literal notranslate"><span class="pre">error</span></code> when there is one).</p>
+(and <code class="docutils literal notranslate"><span class="pre">error</span></code> or <code class="docutils literal notranslate"><span class="pre">orphan</span></code> when there is one).</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="n">install_counts</span><span class="p">([{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"ok"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"install"</span><span class="p">},</span> <span class="p">{</span><span class="s2">"action"</span><span class="p">:</span> <span class="s2">"ok"</span><span class="p">}])</span>
 </span><span id="line-2"><span class="go">{'install': 1, 'ok': 2, 'conflict': 0}</span>
 </span></code></pre></div>
@@ -253,6 +265,36 @@ source whatever the current directory is later.</p>
 </dd>
 </dl>
 </dd></dl>
+<dl class="py function">
+<dt class="sig sig-object py" id="skill.bundled.uninstall_bundled">
+<span class="sig-prename descclassname"><span class="pre">skill.bundled.</span></span><span class="sig-name descname"><span class="pre">uninstall_bundled</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source_dir</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">homes</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">package</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">orphans</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dry_run</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/bundled.html#uninstall_bundled"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.bundled.uninstall_bundled" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.bundled.uninstall_bundled'">¶</a></dt>
+<dd><p>Remove from each Claude home what <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a> placed for a package.</p>
+<p>That is: a link to an asset of <code class="docutils literal notranslate"><span class="pre">source_dir</span></code>, dangling ones included (also those that
+lead to where the package was installed before), and a copy with the package’s marker
+that nobody edited. Everything else stays: an edited copy, a folder without a marker, a
+link through another link, what another package placed, and a copy whose marker does
+not tell that it is of <code class="docutils literal notranslate"><span class="pre">source_dir</span></code>: it names another folder of the package, or it is
+of a source that is in no package, or an earlier version of this installer made it for
+an asset that is no longer there. <code class="docutils literal notranslate"><span class="pre">orphans</span></code> removes only what was placed for an asset that the package no longer
+ships (dropped or renamed); it raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code> for a <code class="docutils literal notranslate"><span class="pre">source_dir</span></code> without a
+<code class="docutils literal notranslate"><span class="pre">skills</span></code> or <code class="docutils literal notranslate"><span class="pre">agents</span></code> folder.</p>
+<p>Without <code class="docutils literal notranslate"><span class="pre">orphans</span></code>, <code class="docutils literal notranslate"><span class="pre">source_dir</span></code> need not exist any more. The copies are then known
+by <code class="docutils literal notranslate"><span class="pre">package</span></code>, the name of the import package (not of the distribution); by default it
+is the one that holds <code class="docutils literal notranslate"><span class="pre">source_dir</span></code>, and naming another one raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p>
+<p>Returns rows with the keys of <a class="reference internal" href="#skill.bundled.install_bundled" title="skill.bundled.install_bundled"><code class="xref py py-func docutils literal notranslate"><span class="pre">install_bundled()</span></code></a>, for what was placed here and
+for whatever else has the name of a bundled asset. <code class="docutils literal notranslate"><span class="pre">action</span></code> is <code class="docutils literal notranslate"><span class="pre">"remove"</span></code> (removed
+now, or would be under <code class="docutils literal notranslate"><span class="pre">dry_run</span></code>), <code class="docutils literal notranslate"><span class="pre">"conflict"</span></code> (left alone; <code class="docutils literal notranslate"><span class="pre">reason</span></code> says why)
+or <code class="docutils literal notranslate"><span class="pre">"error"</span></code>; <code class="docutils literal notranslate"><span class="pre">method</span></code> says what was removed, <code class="docutils literal notranslate"><span class="pre">"symlink"</span></code> or <code class="docutils literal notranslate"><span class="pre">"copy"</span></code>.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="n">uninstall_bundled</span><span class="p">(</span><span class="s2">"/no/such/folder"</span><span class="p">,</span> <span class="n">homes</span><span class="o">=</span><span class="p">[</span><span class="s2">"/tmp/never-used"</span><span class="p">])</span>
+</span><span id="line-2"><span class="go">[]</span>
+</span></code></pre></div>
+</div>
+<dl class="field-list simple">
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p><span class="sphinx_autodoc_typehints-type"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" rel="nofollow noopener" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">list</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>[<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" rel="nofollow noopener" title="(in Python v3.15)"><code class="xref py py-class docutils literal notranslate"><span class="pre">dict</span></code><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a>]</span></p>
+</dd>
+</dl>
+</dd></dl>
 </section>
 </div></div><aside class="hidden text-sm xl:block" id="right-sidebar">
 <div class="sticky top-16 -mt-10 max-h-[calc(100vh-5rem)] h-full overflow-y-auto pt-6 space-y-2"><p class="font-medium">On this page</p>
@@ -260,6 +302,7 @@ source whatever the current directory is later.</p>
 <li><a :data-current="activeSection === '#skill.bundled.claude_homes'" class="reference internal" href="#skill.bundled.claude_homes"><code class="docutils literal notranslate"><span class="pre">claude_homes()</span></code></a></li>
 <li><a :data-current="activeSection === '#skill.bundled.install_bundled'" class="reference internal" href="#skill.bundled.install_bundled"><code class="docutils literal notranslate"><span class="pre">install_bundled()</span></code></a></li>
 <li><a :data-current="activeSection === '#skill.bundled.install_counts'" class="reference internal" href="#skill.bundled.install_counts"><code class="docutils literal notranslate"><span class="pre">install_counts()</span></code></a></li>
+<li><a :data-current="activeSection === '#skill.bundled.uninstall_bundled'" class="reference internal" href="#skill.bundled.uninstall_bundled"><code class="docutils literal notranslate"><span class="pre">uninstall_bundled()</span></code></a></li>
 </ul>
 </div>
 </aside>
@@ -273,7 +316,7 @@ source whatever the current directory is later.</p>
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=aabd07df"></script>
+<script src="../_static/documentation_options.js?v=9d458db5"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
