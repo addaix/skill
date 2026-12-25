@@ -369,7 +369,7 @@ def test_copies_of_a_source_in_no_package_are_told(data, home, dropped):
         drop(data)
     before = tree(home)
     for row in uninstall_bundled(data, homes=[home]):
-        assert row["action"] == "conflict" and "does not say" in row["reason"]
+        assert row["action"] == "conflict" and "not known to be" in row["reason"]
         assert row["found"] == ("other" if dropped else "copy")
     assert len(uninstall_bundled(data, homes=[home], orphans=dropped)) == 2
     assert tree(home) == before
@@ -453,8 +453,10 @@ def test_two_folders_of_one_package(tmp_path, home):
     two = part(tmp_path, "demo", "2", "bb", "extra", init=False)
     for source in (one, two):
         install_bundled(source, homes=[home], copy=True)
-    assert uninstall_bundled(one, homes=[home], orphans=True) == []
-    assert actions(uninstall_bundled(one, homes=[home])) == {"aa": "remove"}
+    told = uninstall_bundled(one, homes=[home], orphans=True)
+    assert actions(told) == {"bb": "conflict"}
+    rows = uninstall_bundled(one, homes=[home])
+    assert actions(rows) == {"aa": "remove", "bb": "conflict"}
 
 
 def test_a_copy_of_an_earlier_version(data, home):
@@ -480,17 +482,40 @@ def test_a_package_that_is_gone_takes_no_others(tmp_path, home, gone):
     assert actions(rows) == {"aa": "remove"}
 
 
-def test_a_package_that_moved_its_folder(tmp_path, home):
-    old = part(tmp_path, "demo", "1", "aa", "data", init=False)
-    part(tmp_path, "demo", "1", "bb", "data", init=False)
-    install_bundled(old, homes=[home], copy=True)
-    new = part(tmp_path, "demo", "1", "aa", "extra", init=False)
-    assert uninstall_bundled(new, homes=[home], orphans=True) == []  # still shipped
-    shutil.rmtree(old)
-    told = install_bundled(new, homes=[home], copy=True, orphans=True)
-    assert actions(told) == {"aa": "ok", "bb": "orphan"}
-    rows = uninstall_bundled(new, homes=[home])
-    assert actions(rows) == {"aa": "remove", "bb": "remove"}
+def test_packages_whose_folders_end_alike(tmp_path, home):
+    """``demo/data`` is no part of ``outer/demo/data``, nor ``acme/one`` of ``acme/two``."""
+    demo = part(tmp_path, "demo", "1", "aa", "data", init=False)
+    outer = part(tmp_path, "outer/demo", "2", "bb", "data", init=False)
+    (outer.parents[1] / "__init__.py").write_text("")
+    acme = [part(tmp_path / p, f"acme/{p}", p, p) for p in ("one", "two")]
+    for source in acme:
+        (source.parents[1] / "__init__.py").write_text("")
+    for source in (demo, outer, *acme):
+        install_bundled(source, homes=[home], copy=True)
+    assert actions(uninstall_bundled(outer, homes=[home])) == {"bb": "remove"}
+    rows = uninstall_bundled(acme[1], homes=[home])
+    assert actions(rows) == {"one": "conflict", "two": "remove"}
+    assert actions(uninstall_bundled(demo, homes=[home])) == {"aa": "remove"}
+
+
+def test_a_marker_with_an_odd_root(data, home):
+    install_bundled(data, homes=[home], copy=True)
+    for root in (".", "/", 5, ["x"]):
+        file = home / "skills/alpha" / bundled.MARKER
+        file.write_text(json.dumps({**json.loads(file.read_text()), "root": root}))
+        rows = uninstall_bundled(data, homes=[home], dry_run=True)
+        assert actions(rows) == {"alpha": "conflict", "scout": "remove"}
+
+
+def test_links_to_what_a_link_in_the_source_leads_to(data, home, tmp_path):
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "shared/notes.md").write_text("for all skills")
+    link(data / "skills/shared", tmp_path / "shared")
+    link(data / "skills/README.md", tmp_path / "shared/notes.md")
+    for name in ("shared", "README.md"):
+        link(home / "skills" / name, data / "skills" / name)
+    before = tree(home)
+    assert uninstall_bundled(data, homes=[home]) == [] and tree(home) == before
 
 
 def test_a_source_with_broken_links_is_not_a_source_that_dropped_all(data, home):

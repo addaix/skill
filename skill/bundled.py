@@ -124,7 +124,7 @@ def _is_asset(src: Path) -> bool:
         file = src if src.parent.name == AGENTS_SUBDIR else src / "SKILL.md"
         return stat.S_ISREG(file.stat().st_mode)
     except (FileNotFoundError, NotADirectoryError):
-        return _is_link(src)
+        return _is_link(src) and _is_gone(src)
     except (OSError, ValueError):
         return True
 
@@ -646,24 +646,21 @@ def _is_link_of(dest: Path, src: Path, package: str | None) -> bool:
 def _placed_state(dest: Path, src: Path, package: str | None) -> str:
     """``"ours"`` for a link or an unedited copy placed for ``src``, ``"edited"`` for a
     copy changed since, ``"unknown"`` for a copy that may be ours, but its marker does not
-    tell: it was made from a source outside any package, as ``src`` is, or by an earlier
-    version, which noted less, of an asset that is not there any more. Else ``""``."""
+    tell: it names another folder of the package, or was made from a source outside any
+    package, as ``src`` is, or by an earlier version, which noted less, of an asset that is
+    not there any more. Else ``""``."""
     if _is_link(dest):
         return "ours" if _is_link_of(dest, src, package) else ""
     state, root = _copied_state(dest, src, package=package), _root_of(src)
     marker = _read_marker(dest)
-    noted = str(marker.get("root") or "")
-    if state and noted:
-        here = src.parents[1].as_posix()
-        if here.endswith(f"/{noted}"):
+    if state and (noted := str(marker.get("root") or "")):
+        gone = root is None and src.parents[1].as_posix().endswith(f"/{noted}")
+        if noted == root or gone:
             return state
-        if root is None or Path(noted).parts[0] != Path(root).parts[0]:
-            return ""
-        # placed from another folder of the package, which may ship it still
-        there = Path(here.removesuffix(root), noted, src.parent.name, src.name)
-        return "" if _is_asset(there) else state
+        same = root is not None and noted.split("/")[0] == root.split("/")[0]
+        return "unknown" if same else ""
     if state:
-        return state if root is None or _is_asset(src) else "unknown"
+        return state if _is_asset(src) else "unknown"
     placed = [marker.get(k, "") for k in ("key", "name", "package")]
     ours_maybe = root is None and placed == [None, _asset_name(src), None]
     return "unknown" if ours_maybe else ""
@@ -711,10 +708,10 @@ def uninstall_bundled(
     That is: a link to an asset of ``source_dir``, dangling ones included (also those that
     lead to where the package was installed before), and a copy with the package's marker
     that nobody edited. Everything else stays: an edited copy, a folder without a marker, a
-    link through another link, what another package placed (or this one, from another
-    folder that still ships it), and a copy whose marker does not tell whose it is: of a
-    source that is in no package, or made by an earlier version of this installer for an
-    asset that is no longer there. ``orphans`` removes only what was placed for an asset that the package no longer
+    link through another link, what another package placed, and a copy whose marker does
+    not tell that it is of ``source_dir``: it names another folder of the package, or it is
+    of a source that is in no package, or an earlier version of this installer made it for
+    an asset that is no longer there. ``orphans`` removes only what was placed for an asset that the package no longer
     ships (dropped or renamed); it raises ``ValueError`` for a ``source_dir`` without a
     ``skills`` or ``agents`` folder.
 
@@ -783,7 +780,7 @@ def uninstall_bundled(
                     if shipped
                     else "no longer shipped",
                     "edited": "edited since it was installed",
-                    "unknown": "a copy, and its marker does not say of which package",
+                    "unknown": "a copy, and not known to be of this source",
                     "": "not placed by this package",
                 }[state]
                 if state == "ours" and not dry_run:
