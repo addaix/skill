@@ -244,13 +244,44 @@ def test_text_between_a_stray_first_line_and_a_section_is_kept(case):
     assert read(dest) == before
 
 
-@pytest.mark.parametrize("quoted", [START, END])
-def test_a_skill_that_quotes_its_own_lines_is_not_written(case, quoted):
+@pytest.mark.parametrize("quoted", [START, END, "<!-- /skill:greet -->"])
+def test_a_skill_with_such_a_line_of_its_own_is_not_written(case, quoted):
     _, dest, store, kw = case
-    put(store, "alice/lint", f"Look for {quoted} in the file.")
+    put(store, "alice/lint", f"Look for\n{quoted}\nin the file.")
     with pytest.raises(ValueError, match="quotes"):
         install("alice/lint", **kw)
     assert not dest.exists()
+
+
+def test_a_text_may_speak_of_the_lines(case):
+    """In the skill, and in what somebody wrote around it."""
+    target, dest, store, kw = case
+    mine = f"The lint skill is between {START} and {END} below.\n"
+    dest.write_text(mine, encoding="utf-8")
+    assert uninstall("alice/lint", **kw) == {}
+    for version in ("1", "2"):
+        put(store, "alice/lint", f"{version}: starts with {START} and ends with {END}.")
+        install("alice/lint", **kw)
+        assert f"\n{version}: starts" in read(dest) and read(dest).startswith(mine)
+    assert uninstall("alice/lint", **kw) == {target: dest}
+    assert read(dest) == mine
+
+
+def test_a_byte_order_mark_does_not_hide_a_section(case):
+    target, dest, _, kw = case
+    install("alice/lint", **kw)
+    dest.write_text("\ufeff" + read(dest), encoding="utf-8")
+    before = read(dest)
+    install("alice/lint", **kw)
+    assert read(dest) == before
+
+
+def test_what_is_left_keeps_its_indent(case):
+    target, dest, _, kw = case
+    dest.write_text("    code\n", encoding="utf-8")
+    install("alice/lint", **kw)
+    uninstall("alice/lint", **kw)
+    assert read(dest) == "    code\n"
 
 
 def test_line_ends_stay_as_they_are(case):
@@ -269,12 +300,20 @@ def test_line_ends_stay_as_they_are(case):
     assert dest.read_bytes().startswith(b"one\ntwo\n\n<!--")
 
 
-@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be"])
-def test_a_file_in_utf16_is_left_alone(case, encoding):
+@pytest.mark.parametrize(
+    "text, encoding",
+    [
+        ("# mine\r\nmy rules\r\n", "utf-16"),
+        ("# mine\r\nmy rules\r\n", "utf-16-le"),
+        ("# mine\r\nmy rules\r\n", "utf-16-be"),
+        ("\u89c4\u5219", "utf-16"),  # no zero byte
+    ],
+)
+def test_a_file_in_utf16_is_left_alone(case, text, encoding):
     target, dest, _, kw = case
-    before = "# mine\r\nmy rules\r\n".encode(encoding)
+    before = text.encode(encoding)
     dest.write_bytes(before)
-    with pytest.raises(ValueError, match="UTF-8"):
+    with pytest.raises(ValueError, match="UTF-16"):
         install("alice/lint", **kw)
     assert uninstall("alice/lint", **kw) == {}
     with pytest.warns(UserWarning, match="UTF-8"):
@@ -296,6 +335,27 @@ def test_uninstall_goes_on_after_a_shared_file_it_cannot_change(case, monkeypatc
     assert set(uninstall("alice/lint", **kw)) == {"claude-code"}
 
 
+def test_uninstall_for_the_host_goes_on_after_a_file_it_cannot_change(
+    case, monkeypatch
+):
+    target, dest, _, kw = case
+    install("alice/lint", **kw)
+    kw["agent_targets"] = [HOSTS[target], "claude-code"]
+    with pytest.warns(UserWarning, match="twice"):
+        install("alice/lint", **kw)
+    write = Path.write_bytes
+
+    def refuse(self, data):
+        if self == dest:
+            raise PermissionError(13, "Permission denied", str(self))
+        return write(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", refuse)
+    with pytest.warns(UserWarning, match="could not be removed"):
+        assert set(uninstall("alice/lint", **kw)) == {HOSTS[target], "claude-code"}
+    assert START in read(dest)
+
+
 @pytest.mark.skipif(os.name == "nt", reason="links")
 def test_uninstall_for_the_host_edits_nothing_through_a_link(case, tmp_path):
     target, dest, _, kw = case
@@ -307,21 +367,41 @@ def test_uninstall_for_the_host_edits_nothing_through_a_link(case, tmp_path):
     assert read(canonical) == before
 
 
-def test_the_other_skills_of_a_package_are_installed(case, tmp_path, monkeypatch):
-    """An older section in the way of one skill does not stop the next ones."""
-    target, dest, store, kw = case
-    del kw["store"]
+@pytest.fixture
+def package(case, tmp_path, monkeypatch):
+    """Alice's skills, ``greet`` and ``lint``, as a package ships them."""
     module = sys.modules["skill.install"]
-    monkeypatch.setattr(
-        module, "find_package_skills", lambda _: tmp_path / "store/alice"
-    )
+    folder = tmp_path / "store/alice"
+    monkeypatch.setattr(module, "find_package_skills", lambda _: folder)
+
+
+def test_the_others_of_a_package_are_installed(case, tmp_path, package):
+    """An older section in the way of one skill stops nothing else."""
+    target, dest, _, kw = case
+    del kw["store"]
     kw["agent_targets"] = [target, "claude-code"]
     dest.write_text("<!-- skill:greet -->\nolder\n<!-- /skill:greet -->\n")
-    with pytest.raises(
-        FileExistsError, match="greet: .*earlier version(.|\n)*Installed: lint"
-    ):
+    with pytest.raises(FileExistsError) as told:
         install_from_package("demo", **kw)
+    first, last = str(told.value).splitlines()
+    assert first.startswith(f"Not installed: greet for {target}: ")
+    assert last == f"Installed: greet for claude-code; lint for {target}, claude-code."
     assert "alice/lint says" in read(dest) and "older" in read(dest)
-    assert (tmp_path / "project/.claude/skills/lint").exists()
+    for name in ("greet", "lint"):
+        assert (tmp_path / "project/.claude/skills" / name).exists()
     installed = install_from_package("demo", force=True, **kw)
-    assert set(installed) == {"greet", "lint"} and "older" not in read(dest)
+    assert installed.keys() == {"greet", "lint"} and "older" not in read(dest)
+    assert all(set(at) == {target, "claude-code"} for at in installed.values())
+
+
+def test_a_skill_of_a_package_that_does_not_fit_stops_nothing_else(
+    case, tmp_path, package
+):
+    target, dest, store, kw = case
+    del kw["store"]
+    put(store, "alice/greet", START)
+    kw["agent_targets"] = [target, "claude-code"]
+    with pytest.raises(ValueError, match=f"greet for {target}: .*quotes"):
+        install_from_package("demo", **kw)
+    assert "alice/lint says" in read(dest)
+    assert (tmp_path / "project/.claude/skills/greet").exists()

@@ -6,6 +6,7 @@ GitHub into the user's agent host.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -490,7 +491,11 @@ def _rules_text(content: str) -> str:
     >>> _rules_text('a\\r\\nb')
     'a\\nb\\n'
     """
-    return content.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n") + "\n"
+    return _plain_line_ends(content).rstrip("\n") + "\n"
+
+
+def _plain_line_ends(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _translated(skill: Skill, format: str) -> str | None:
@@ -530,20 +535,21 @@ def _rules_file_state(
 ) -> str:
     """What the rules file at ``dest``, or the skill's section of it when it is shared, is
     to ``skill``, installed there for ``target``: ``"none"`` (nothing there, or a link
-    whose target is gone), ``"broken"`` (a section whose first and last line are not one of
-    each, in that order), else what :func:`_rules_text_state` says (``"foreign"`` for a
+    whose target is gone), ``"broken"`` (its first line is there, and :func:`_section`
+    does not know what belongs to it), else what :func:`_rules_text_state` says (``"foreign"`` for a
     file that cannot be read)."""
     if not dest.exists():
         return "none"
     try:
-        text = dest.read_text(encoding="utf-8", errors="replace")
+        text = dest.read_bytes().decode(**_SHARED_TEXT)
     except OSError:  # a folder, or closed to us
         return "foreign"
     if target.appends:
         section = _section(text, skill.meta.name)
         if section is None:
-            return "broken" if _section_marks(skill.meta.name)[0] in text else "none"
+            return "broken" if _has_first_line(text, skill.meta.name) else "none"
         text = section[1]
+    text = _plain_line_ends(text).encode("utf-8", "replace").decode("utf-8")
     return _rules_text_state(text, skill, target=target, key=key)
 
 
@@ -552,7 +558,10 @@ _KEPT_BECAUSE = {
     "ours": "is a link",
     "edited": "was edited since it was installed",
     "other": "was installed for another skill of that name",
-    "foreign": "has no mark of this install (a person wrote it, or an earlier version)",
+    "foreign": "does not begin with the mark of this install (a person or an earlier "
+    "version wrote it, or something was written above the mark)",
+    "broken": "does not have one first and one last line, each alone on its line, so "
+    "where it ends is not known",
 }
 
 
@@ -632,7 +641,7 @@ def _legacy_artifacts(
         try:
             if dest is None or not dest.is_file():
                 continue
-            if t.appends and _section_marks(skill_name)[0] not in _read_shared(dest):
+            if t.appends and not _has_first_line(_read_shared(dest), skill_name):
                 continue
         except (OSError, ValueError) as error:
             warnings.warn(
@@ -1069,9 +1078,10 @@ def install_from_package(
 
     Finds them with :func:`find_package_skills`, validates each (an invalid skill is
     skipped with a warning), and links or copies it to every agent target. Returns
-    ``{skill_name: {agent_target: path}}``. Where something that is not to be replaced
-    without ``force`` is in the way of a skill, the others are installed all the same, and
-    then ``FileExistsError`` is raised. ``agent_targets``, ``scope`` and ``copy``
+    ``{skill_name: {agent_target: path}}``. Where one cannot be installed for one target,
+    say because something that needs ``force`` is in the way (``FileExistsError``) or it
+    does not fit there (``ValueError``), all the others are, and then the error is raised
+    and says so. ``agent_targets``, ``scope`` and ``copy``
     default to the config, as in :func:`install`.
     """
     source = find_package_skills(distribution)
@@ -1087,7 +1097,7 @@ def install_from_package(
                 "or run from within a project directory."
             )
     installed: dict[str, dict[str, Path]] = {}
-    in_the_way: list[str] = []
+    failed: list[tuple[str, Exception]] = []
     for name, skill_dir in _iter_skill_dirs(source):
         skill, unreadable = _load_skill(skill_dir)
         issues = [unreadable] if skill is None else _validate_skill(skill)
@@ -1097,28 +1107,49 @@ def install_from_package(
                 stacklevel=2,
             )
             continue
-        try:
-            installed[name] = _install_to_targets(
-                skill,
-                skill_dir,
-                targets=targets,
-                scope=scope,
-                project_dir=project_dir,
-                copy=copy,
-                force=force,
-            )
-        except FileExistsError as error:
-            in_the_way.append(f"{name}: {error}")
-    if in_the_way:
-        raise FileExistsError(
-            "\n".join([*in_the_way, f"Installed: {', '.join(installed) or 'none'}."])
-        )
+        installed[name] = {}
+        for target in targets:
+            try:
+                installed[name] |= _install_to_targets(
+                    skill,
+                    skill_dir,
+                    targets=[target],
+                    scope=scope,
+                    project_dir=project_dir,
+                    copy=copy,
+                    force=force,
+                )
+            except (FileExistsError, ValueError) as error:
+                failed.append((f"{name} for {target}", error))
+    if failed:
+        done = [f"{name} for {', '.join(at)}" for name, at in installed.items() if at]
+        lines = [f"Not installed: {what}: {error}" for what, error in failed]
+        lines.append(f"Installed: {'; '.join(done) or 'nothing'}.")
+        in_the_way = any(isinstance(error, FileExistsError) for _, error in failed)
+        raise (FileExistsError if in_the_way else ValueError)("\n".join(lines))
     return installed
 
 
 def _section_marks(skill_name: str) -> tuple[str, str]:
     """The first and the last line of a skill's section of a shared rules file."""
     return f"<!-- skill:{skill_name} -->", f"<!-- /skill:{skill_name} -->"
+
+
+#: A first or last line of any skill's section: such a mark counts only alone on its line,
+#: since a text may well speak of one.
+_MARK_LINE = re.compile(
+    r"^\ufeff?(?P<mark><!-- /?skill:[^\r\n]+? -->)(?=[ \t]*\r?$)", re.MULTILINE
+)
+
+
+def _find_mark(text: str, mark: str, start: int = 0) -> tuple[int, int] | None:
+    """Where ``mark`` stands alone on a line of ``text``, from ``start`` on."""
+    found = (m.span("mark") for m in _MARK_LINE.finditer(text) if m["mark"] == mark)
+    return next((span for span in found if span[0] >= start), None)
+
+
+def _has_first_line(text: str, skill_name: str) -> bool:
+    return _find_mark(text, _section_marks(skill_name)[0]) is not None
 
 
 def _section(text: str, skill_name: str) -> tuple[str, str, str] | None:
@@ -1130,11 +1161,12 @@ def _section(text: str, skill_name: str) -> tuple[str, str, str] | None:
     ('mine\\n', 'x\\n', '\\n')
     """
     first, last = _section_marks(skill_name)
-    before, opened, rest = text.partition(first)
-    body, closed, after = rest.partition(last)
-    if not opened or not closed or first in body:
+    opened = _find_mark(text, first)
+    closed = opened and _find_mark(text, last, opened[1])
+    if not closed or _find_mark(text[: closed[0]], first, opened[1]):
         return None
-    return before, body.removeprefix("\n"), after
+    body = text[opened[1] : closed[0]].partition("\n")[2]  # (past the end of that line)
+    return text[: opened[0]], body, text[closed[1] :]
 
 
 #: A shared file is somebody's own: line ends, and bytes that are no UTF-8, are written
@@ -1145,16 +1177,12 @@ _UTF16_MARKS = ("\udcff\udcfe", "\udcfe\udcff")
 
 def _read_shared(path: Path) -> str:
     """The text of a shared rules file; ``ValueError`` for UTF-16, which some Windows
-    tools write, and in which a section cannot be written."""
+    tools write (each letter of plain text is there two bytes, one of them zero), and in
+    which a section cannot be written."""
     text = path.read_bytes().decode(**_SHARED_TEXT)
-    if "\0" in text or text.startswith(_UTF16_MARKS):
-        raise ValueError(f"{path} is not UTF-8 text: save it as UTF-8 first")
+    if "\0" in text[:2] or text.startswith(_UTF16_MARKS):
+        raise ValueError(f"{path} is UTF-16 text: save it as UTF-8 first")
     return text
-
-
-def _write_shared(path: Path, text: str) -> None:
-    data = text.encode(**_SHARED_TEXT)  # before the file is emptied
-    path.write_bytes(data)
 
 
 def _line_end(text: str) -> str:
@@ -1182,25 +1210,24 @@ def _write_section(
     ``path``: where that section stands, else at the end. It is stamped as a rules file of
     its own is, and one that is not ours or was edited raises ``FileExistsError`` unless
     ``force``. So does, ``force`` or not, one that lost its last line: where it ends, and
-    what follows is somebody's own, is not known. A skill whose text quotes one of the two
-    lines raises ``ValueError``."""
+    what follows is somebody's own, is not known. A skill whose text has such a line, of its
+    own section or of another skill's, raises ``ValueError``."""
     text = _read_shared(path) if path.exists() else ""
     first, last = _section_marks(skill.meta.name)
     state = _rules_file_state(path, skill, target=target, key=key)
-    if state == "broken":
-        raise FileExistsError(
-            f"In {path}, {first} has no {last} of its own after it, so where that section "
-            "ends is not known. Add that line, or remove what is left of the section."
+    if state == "broken" or (state not in ("none", "ours") and not force):
+        remedy = (
+            f"Put {last} back where it ends, or remove what is left of it."
+            if state == "broken"
+            else "Use force=True to overwrite it."
         )
-    if state not in ("none", "ours") and not force:
         raise FileExistsError(
-            f"The section {first} of {path} {_KEPT_BECAUSE[state]}. "
-            "Use force=True to overwrite it."
+            f"The section {first} of {path} {_KEPT_BECAUSE[state]}. {remedy}"
         )
-    if first in content or last in content:
+    if quoted := _MARK_LINE.search(content):
         raise ValueError(
-            f"The skill {skill.meta.name!r} quotes {first} or {last}, so it cannot be a "
-            f"section of {path}: install it for the host itself, {target.host_name!r}"
+            f"The skill {skill.meta.name!r} quotes a line {quoted['mark']}, so it cannot "
+            f"be a section of {path}: install it for {target.host_name!r} instead"
         )
     eol = _line_end(text)
     if state == "none":
@@ -1209,7 +1236,9 @@ def _write_section(
         before, _, after = _section(text, skill.meta.name)
     section = f"{first}\n{_stamped(content, skill=skill, key=key)}{last}"
     path.parent.mkdir(parents=True, exist_ok=True)
-    _write_shared(path, before + section.replace("\n", eol) + after)
+    path.write_bytes(
+        (before + section.replace("\n", eol) + after).encode(**_SHARED_TEXT)
+    )
 
 
 def uninstall(
@@ -1282,7 +1311,7 @@ def uninstall(
             state = _rules_file_state(dest, skill, target=target, key=key)
             kept = {
                 "other": f"is not an installation of {key!r}",
-                "broken": "has no last line of its own, so where it ends is not known",
+                "broken": _KEPT_BECAUSE["broken"],
             }.get(state)
             try:
                 if state != "none" and not kept:
@@ -1292,7 +1321,8 @@ def uninstall(
                 kept = f"could not be removed: {error}"
             if kept:
                 warnings.warn(
-                    f"The section {skill_name!r} of {dest} {kept}; leaving it alone",
+                    f"The section {skill_name!r} of {dest} {kept}; leaving it alone "
+                    "(delete it yourself if it is an older copy of this skill)",
                     stacklevel=2,
                 )
         elif dest in removed.values():
@@ -1363,11 +1393,17 @@ def _remove_legacy_artifacts(
         if target.appends and path.is_symlink():
             continue  # never edit through a link (GEMINI.md -> AGENTS.md)
         if _rules_file_state(path, skill, target=target, key=key) == "ours":
-            if target.appends:
-                _remove_section(path, skill_name)
-            else:
-                path.unlink()
-            removed[name] = path
+            try:
+                if target.appends:
+                    _remove_section(path, skill_name)
+                else:
+                    path.unlink()
+                removed[name] = path
+            except OSError as error:
+                warnings.warn(
+                    f"{skill_name!r} could not be removed from {path}: {error}",
+                    stacklevel=3,
+                )
         else:
             how = _how_to_remove(path, skill, target_name=name, target=target, key=key)
             warnings.warn(
@@ -1577,5 +1613,6 @@ def _remove_section(path: Path, skill_name: str) -> None:
     """Remove a skill's section, which must be there, from a shared rules file."""
     text = _read_shared(path)
     before, _, after = _section(text, skill_name)
-    left = (before + after).strip()
-    _write_shared(path, left + _line_end(text) if left else "")
+    left = (before + after).strip("\r\n")  # (not the indent of somebody's first line)
+    left = left + _line_end(text) if left.strip() else ""
+    path.write_bytes(left.encode(**_SHARED_TEXT))
