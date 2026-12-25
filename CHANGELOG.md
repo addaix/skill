@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.54] - 2026-12-25
+
+- Drop two settings that nothing reads ([#83](https://github.com/addaix/skill/pull/83))
+
 ## [0.1.53] - 2026-12-24
 
 - Installers read the configured scope and method ([#79](https://github.com/addaix/skill/pull/79))

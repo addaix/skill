@@ -87,7 +87,7 @@ class GitHubSkillSource:
                     name=skill_name,
                     description=repo.get("description", "") or "",
                     source="github",
-                    url=repo.get("html_url", ""),
+                    url=_file_url(owner, repo_name, path),
                     owner=owner,
                 )
             )
@@ -150,7 +150,7 @@ class GitHubSkillSource:
                         name=name,
                         description="",
                         source="github",
-                        url=f"https://github.com/{owner}/{repo}",
+                        url=_file_url(owner, repo, path),
                         owner=owner,
                     )
                 )
@@ -158,6 +158,16 @@ class GitHubSkillSource:
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(token={'***' if self._token else None})"
+
+
+def _file_url(owner: str, repo: str, path: str) -> str:
+    """Where to read the file at ``path``; :attr:`skill.base.SkillInfo.on_github` gets from
+    it how to install the skill, when its names are plain.
+
+    >>> _file_url('bob', 'tips', 'skills/react tips/SKILL.md')
+    'https://github.com/bob/tips/blob/HEAD/skills/react%20tips/SKILL.md'
+    """
+    return f"https://github.com/{owner}/{repo}/blob/HEAD/{urllib.request.quote(path)}"
 
 
 def _skill_name_from_path(path: str) -> str | None:

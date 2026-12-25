@@ -1,6 +1,7 @@
 """Configuration management via platformdirs and TOML."""
 
 import sys
+import warnings
 from dataclasses import dataclass, field, fields, asdict
 from pathlib import Path
 
@@ -69,21 +70,27 @@ class SkillConfig:
     ``default_agent_targets``, ``default_scope`` (``"project"`` or ``"global"``) and
     ``install_method`` (``"symlink"`` or ``"copy"``) are what ``install``,
     ``install_from_package`` and ``uninstall`` do when they are not told; ``link_skills``
-    follows ``install_method`` only. ``ai_api_key`` and ``search_cache_ttl`` are kept but nothing reads them
-    yet: the AI providers take their keys from the environment, and searches are not cached.
+    follows ``install_method`` only. There is no setting for an API key: the AI providers
+    take theirs from the environment.
     """
 
     default_agent_targets: list[str] = field(default_factory=lambda: ["claude-code"])
     default_scope: str = "project"
     install_method: str = "symlink"
     ai_provider_model: str = "anthropic:claude-sonnet-4-20250514"
-    ai_api_key: str = "$ANTHROPIC_API_KEY"
     github_enabled: bool = True
     smithery_enabled: bool = True
     composio_enabled: bool = True
     awesome_list_enabled: bool = True
     skillsdirectory_enabled: bool = True
-    search_cache_ttl: int = 3600
+
+
+#: Settings of earlier versions that nothing ever read, and what to do instead.
+_DROPPED = {
+    "ai_api_key": "the AI providers take their key from the environment, "
+    "such as ANTHROPIC_API_KEY",
+    "search_cache_ttl": "searches are not cached",
+}
 
 
 def _load_toml(path: Path) -> dict:
@@ -115,13 +122,15 @@ def _serialize_toml(data: dict) -> str:
 
 
 def load_config(path: Path | None = None) -> SkillConfig:
-    """Load config from TOML, falling back to defaults for missing fields.
+    """Load config from TOML, falling back to defaults for missing fields. A setting that
+    was dropped is told in a warning (by name, never its value) and otherwise ignored.
 
     >>> c = load_config(Path('/nonexistent/config.toml'))
     >>> c.default_scope
     'project'
     """
-    raw = _load_toml(path or config_path())
+    path = path or config_path()
+    raw = _load_toml(path)
     # Flatten nested tables (e.g., [defaults] -> prefix with section name)
     flat = {}
     for k, v in raw.items():
@@ -130,6 +139,11 @@ def load_config(path: Path | None = None) -> SkillConfig:
                 flat[sub_k] = sub_v
         else:
             flat[k] = v
+    for name in filter(flat.__contains__, _DROPPED):
+        warnings.warn(
+            f"{name} in {path} has no effect: {_DROPPED[name]}. Remove that line.",
+            stacklevel=2,
+        )
     # Build config from defaults, overriding with file values
     kwargs = {}
     valid_fields = {f.name for f in fields(SkillConfig)}
