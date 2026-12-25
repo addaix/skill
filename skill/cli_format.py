@@ -36,7 +36,8 @@ def format_skill_info(info: SkillInfo) -> str:
 def format_skill_info_table(items: list[SkillInfo]) -> str:
     """Format a list of SkillInfo as an aligned, readable table.
 
-    Shows URL on a second line when available.
+    Shows URL on a second line when available, and below it the command that installs a
+    skill found on GitHub.
 
     >>> items = [
     ...     SkillInfo('alice/lint', 'lint', 'Lint Python code', 'local', installed=True),
@@ -47,6 +48,8 @@ def format_skill_info_table(items: list[SkillInfo]) -> str:
     >>> '✓' in out and 'alice/lint' in out
     True
     >>> 'https://github.com/bob/react-tips' in out
+    True
+    >>> 'skill gh-install bob/react-tips react-tips' in out
     True
     """
     if not items:
@@ -75,6 +78,8 @@ def format_skill_info_table(items: list[SkillInfo]) -> str:
             # Indent URL under the description column
             indent = " " * (1 + 1 + key_width + 2)
             lines.append(f"{indent}{info.url}")
+            if info.on_github and not info.installed:
+                lines.append(f"{indent}skill gh-install {' '.join(info.on_github)}")
 
     return "\n".join(lines)
 

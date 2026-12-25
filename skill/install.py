@@ -769,7 +769,11 @@ def install(
         store = LocalSkillStore()
 
     if key not in store:
-        raise KeyError(f"Skill {key!r} not found in local store. Fetch it first.")
+        raise KeyError(
+            f"Skill {key!r} not found in local store. One that a search found on GitHub "
+            "is installed from there: install_from_github(*result.on_github), or the "
+            "`skill gh-install` line that `skill search` shows. `create` makes a new one."
+        )
 
     skill = store[key]
 
