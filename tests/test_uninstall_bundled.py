@@ -599,8 +599,8 @@ def test_links_that_only_look_like_ours_stay(data, home, tmp_path, monkeypatch):
     before = tree(home)
     monkeypatch.chdir(data)
     assert actions(uninstall_bundled(data, homes=[home])) == {"alpha": "conflict"}
-    shutil.rmtree(data.parent)
     monkeypatch.chdir(tmp_path)
+    shutil.rmtree(data.parent)
     assert uninstall_bundled(data, homes=[home], package="demo_pkg") == []
     assert tree(home) == before
 
@@ -618,7 +618,10 @@ def test_a_home_that_links_into_another_install_is_left_alone(data, home, tmp_pa
 def test_what_a_link_says_on_windows(data, home, monkeypatch):
     install_bundled(data, homes=[home])
     readlink = os.readlink
-    monkeypatch.setattr(os, "readlink", lambda path: "\\\\?\\" + readlink(path))
+    prefix = "\\\\?\\"  # already there on Windows itself
+    monkeypatch.setattr(
+        os, "readlink", lambda path: prefix + readlink(path).removeprefix(prefix)
+    )
     rows = uninstall_bundled(data, homes=[home], dry_run=True)
     assert actions(rows) == {"alpha": "remove", "scout": "remove"}
 
