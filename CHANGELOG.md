@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.56] - 2026-12-25
+
+- install keeps edits in a skill's section of a shared rules file ([#85](https://github.com/addaix/skill/pull/85))
+
 ## [0.1.55] - 2026-12-25
 
 - A skill that search finds on GitHub says how to install it ([#84](https://github.com/addaix/skill/pull/84))
