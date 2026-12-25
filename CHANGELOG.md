@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.57] - 2026-12-25
+
+- uninstall_bundled: take back what install_bundled placed, and tell what is no longer shipped ([#86](https://github.com/addaix/skill/pull/86))
+
 ## [0.1.56] - 2026-12-25
 
 - install keeps edits in a skill's section of a shared rules file ([#85](https://github.com/addaix/skill/pull/85))
