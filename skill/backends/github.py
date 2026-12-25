@@ -161,8 +161,8 @@ class GitHubSkillSource:
 
 
 def _file_url(owner: str, repo: str, path: str) -> str:
-    """Where to read the file at ``path``, which is also how to install it
-    (:attr:`skill.base.SkillInfo.on_github`).
+    """Where to read the file at ``path``; :attr:`skill.base.SkillInfo.on_github` gets from
+    it how to install the skill, when its names are plain.
 
     >>> _file_url('bob', 'tips', 'skills/react tips/SKILL.md')
     'https://github.com/bob/tips/blob/HEAD/skills/react%20tips/SKILL.md'

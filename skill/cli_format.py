@@ -11,12 +11,22 @@ def _terminal_width(default: int = 80) -> int:
 
 
 def _one_line(text: str | None) -> str:
-    """``text`` of a remote service, unable to look like another line of the output.
+    """``text`` of a remote service, unable to look like another line of the output, be it
+    by a line end or by blanks up to the edge of the terminal.
 
-    >>> _one_line("a\\n\\x1b[2Kb")
-    'a  [2Kb'
+    >>> _one_line("a\\n\\x1b[2Kb     c")
+    'a [2Kb c'
     """
-    return "".join(c if c.isprintable() else " " for c in text or "")
+    return " ".join("".join(c if c.isprintable() else " " for c in text or "").split())
+
+
+def _one_word(text: str | None) -> str:
+    """A key or a url of a remote service, which has no blanks.
+
+    >>> _one_word("https://x.dev/a   b")
+    'https://x.dev/a%20b'
+    """
+    return _one_line(text).replace(" ", "%20")
 
 
 def _truncate(text: str, width: int) -> str:
@@ -51,14 +61,14 @@ def format_skill_info_table(items: list[SkillInfo]) -> str:
     >>> items = [
     ...     SkillInfo('alice/lint', 'lint', 'Lint Python code', 'local', installed=True),
     ...     SkillInfo('bob/react-tips', 'react-tips', 'React best practices guide', 'github',
-    ...               url='https://github.com/bob/react-tips/blob/HEAD/SKILL.md'),
+    ...               url='https://github.com/bob/tips/blob/HEAD/react-tips/SKILL.md'),
     ... ]
     >>> out = format_skill_info_table(items)
     >>> '✓' in out and 'alice/lint' in out
     True
-    >>> 'https://github.com/bob/react-tips' in out
+    >>> 'https://github.com/bob/tips' in out
     True
-    >>> 'skill gh-install bob/react-tips SKILL.md' in out
+    >>> 'skill gh-install bob/tips react-tips/SKILL.md' in out
     True
     """
     if not items:
@@ -67,7 +77,7 @@ def format_skill_info_table(items: list[SkillInfo]) -> str:
     term_width = _terminal_width()
 
     # Compute column widths from data
-    key_width = max(len(i.canonical_key) for i in items)
+    key_width = max(len(_one_word(i.canonical_key)) for i in items)
     source_width = max(len(i.source) for i in items)
 
     # Description gets whatever space remains
@@ -79,14 +89,14 @@ def format_skill_info_table(items: list[SkillInfo]) -> str:
     lines = []
     for info in items:
         marker = "✓" if info.installed else " "
-        key = _one_line(info.canonical_key).ljust(key_width)
+        key = _one_word(info.canonical_key).ljust(key_width)
         desc = _truncate(_one_line(info.description), desc_width).ljust(desc_width)
         source = info.source
         lines.append(f"{marker} {key}  {desc}  ({source})")
         if info.url:
             # Indent URL under the description column
             indent = " " * (1 + 1 + key_width + 2)
-            lines.append(f"{indent}{_one_line(info.url)}")
+            lines.append(f"{indent}{_one_word(info.url)}")
             if info.on_github and not info.installed:
                 lines.append(f"{indent}skill gh-install {' '.join(info.on_github)}")
 

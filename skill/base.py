@@ -21,7 +21,8 @@ _PART = r"(?!\.\.?(?:/|$))[A-Za-z0-9_.][A-Za-z0-9_.-]*"
 #: A skill's folder, or its SKILL.md, in the default branch of a repository.
 _ON_GITHUB = re.compile(
     rf"https?://(?:www\.)?github\.com/(?P<repo>{_PART}/{_PART})"
-    rf"/(?:tree|blob)/(?:HEAD|main|master)/(?P<path>{_PART}(?:/{_PART})*)/?"
+    rf"/(?:tree/(?:HEAD|main|master)/(?P<folder>{_PART}(?:/{_PART})*)/?"
+    rf"|blob/(?:HEAD|main|master)/(?P<parent>{_PART}(?:/{_PART})*)/SKILL\.md)"
 )
 _FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.S | re.M)
 
@@ -394,7 +395,9 @@ class SkillInfo:
     def on_github(self) -> tuple[str, str] | None:
         """``(owner/repo, path of the SKILL.md)`` of a skill whose ``url`` leads to its
         folder or file on GitHub: the arguments of :func:`skill.install_from_github`. None
-        for any other url: elsewhere, or a repository without saying which skill of it.
+        for any other url: elsewhere, a repository without saying which skill of it, a
+        skill that is the whole repository (which ``gh skill`` does not install), a branch
+        other than ``main``, ``master`` or ``HEAD``, or a name with unusual characters.
 
         >>> url = 'https://github.com/anthropics/skills/tree/main/skills/pdf'
         >>> SkillInfo('anthropics/skills/pdf', 'PDF', '', 'awesome-list', url=url).on_github
@@ -404,10 +407,10 @@ class SkillInfo:
         found = _ON_GITHUB.fullmatch(self.url or "")
         if found is None:
             return None
-        folder = found["path"].removesuffix("SKILL.md").rstrip("/")
-        if folder.rsplit("/", 1)[-1] == "skills":  # a collection
+        folder = found["folder"] or found["parent"]
+        if folder.rsplit("/", 1)[-1] in ("skills", "SKILL.md"):  # a collection; a file
             return None
-        return found["repo"], f"{folder}/SKILL.md".lstrip("/")
+        return found["repo"], f"{folder}/SKILL.md"
 
     def __str__(self) -> str:
         marker = "✓" if self.installed else " "

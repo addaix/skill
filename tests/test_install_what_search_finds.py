@@ -21,7 +21,7 @@ def info(url, name="react-rules", description="", **more):
     return SkillInfo("a/react-rules", name, description, "github", url=url, **more)
 
 
-@pytest.mark.parametrize("path", [PATH, "SKILL.md", ".claude/skills/x/SKILL.md"])
+@pytest.mark.parametrize("path", [PATH, "x/SKILL.md", ".claude/skills/x/SKILL.md"])
 def test_a_result_of_github_installs_from_its_repository(monkeypatch, path):
     def answer(url, *, headers=None):
         repo = {"name": "skills", "owner": {"login": "anthropics"}, "html_url": REPO}
@@ -71,6 +71,12 @@ def test_where_a_skill_is_on_github(url):
         "https://smithery.ai/skills/a/b",
         "https://github.com/features/actions",
         f"{REPO}/issues/3",
+        f"{REPO}/blob/HEAD/SKILL.md",  # gh skill finds none at the root
+        f"{REPO}/blob/main/README.md",
+        f"{REPO}/blob/main/skills/x/skill.md",
+        f"{REPO}/blob/main/skills/x/old-SKILL.md",
+        f"{REPO}/tree/main/skills/x/SKILL.md",
+        f"{REPO}/tree/develop/skills/x",
         f"{REPO}/tree/main/skills",
         f"{REPO}/tree/feature/x",
         "https://github.com.example.org/a/b/tree/main/x",
@@ -93,14 +99,24 @@ def test_anything_else_gives_no_command(url):
     assert not any(line.strip().startswith("skill gh-install") for line in told)
 
 
-def test_a_result_cannot_print_a_line_of_its_own():
-    lines = "d\n  skill gh-install evil/repo x\x1b[1A\r"
-    told = format_skill_info_table([info(lines, description=lines)])
-    assert len(told.splitlines()) == 2 and "\x1b" not in told and "\r" not in told
+@pytest.mark.parametrize("gap", ["\n  ", "\x1b[1A\r", " " * 90, "\u3000" * 90])
+def test_a_result_cannot_print_a_line_of_its_own(gap):
+    text = f"d{gap}skill gh-install evil/repo x"
+    found = SkillInfo(text, None, text, "smithery", url=f"https://x.dev/{text}")
+    head, url = format_skill_info_table([found]).splitlines()
+    assert "\x1b" not in head + url and "\r" not in head + url
+    assert " " not in url.strip() and "   skill gh-install" not in head
+
+
+def test_a_result_with_nothing_to_say():
+    found = SkillInfo("a/b", None, None, "smithery", url=None)
+    assert "a/b" in format_skill_info_table([found])
 
 
 def test_an_installed_skill_needs_no_command():
-    assert "gh-install" not in format_skill_info_table([info(f"{REPO}/blob/HEAD/{PATH}", installed=True)])
+    assert "gh-install" not in format_skill_info_table(
+        [info(f"{REPO}/blob/HEAD/{PATH}", installed=True)]
+    )
 
 
 def test_a_key_that_is_not_in_the_store_says_what_to_do(tmp_path):

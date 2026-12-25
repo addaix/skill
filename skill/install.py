@@ -213,7 +213,8 @@ def install_from_github(
     repo : str
         The GitHub ``owner/repo`` that publishes the skills (e.g. ``'thorwhalen/skill'``).
     names : str | list[str]
-        A single skill name or a list of skill names to install.
+        A single skill name or a list of them. ``gh`` also takes the path of a skill's
+        ``SKILL.md`` in the repository (``skills/pdf/SKILL.md``).
     agent : str
         The agent host to install into (default ``'claude-code'``). Ignored for previews.
     preview : bool
@@ -770,9 +771,10 @@ def install(
 
     if key not in store:
         raise KeyError(
-            f"Skill {key!r} not found in local store. A skill that `skill search` found on "
-            "GitHub is installed with the `skill gh-install` line shown below it (in "
-            "Python: install_from_github(*result.on_github)). `create` makes a new one."
+            f"Skill {key!r} not found in local store. If `skill search` found it, install "
+            "it with the `skill gh-install` line shown below it (in Python: "
+            "install_from_github(*result.on_github)), or as its url says where there is no "
+            "such line. `create` makes a new one."
         )
 
     skill = store[key]
