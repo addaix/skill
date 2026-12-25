@@ -49,6 +49,8 @@ Each result is a `SkillInfo` with:
 - `source` — where it came from (`"local"`, `"github"`, `"smithery"`, etc.)
 - `url` — link to the source (for remote results)
 - `installed` — whether it's already in the local store
+- `on_github` — `(repo, path of the SKILL.md)` when `url` leads to a skill on GitHub, else
+  `None`: what `install_from_github(*result.on_github)` takes
 
 ### List installed skills
 
@@ -189,7 +191,10 @@ may point to different locations.
 **"I want to find and use a skill":**
 1. `search('topic')` to find candidates
 2. Review the results — check descriptions and sources
-3. `install(key)` to link it into the current project
+3. A result with `installed`: `install(key)` links it into the current project. One
+   with `on_github`: `install_from_github(*result.on_github)`, or the `skill gh-install`
+   line that `skill search` shows below it (both need the GitHub CLI, which takes the
+   latest release of the repository when it has one). Any other: see its `url`
 4. The agent can now use it automatically
 
 **"What skills do I have?":**
@@ -206,9 +211,9 @@ may point to different locations.
 
 ## Gotchas
 
-- **`install()` requires the skill to be in the local store first.** If you
-  searched remotely, you need to fetch/create it locally before installing.
-  The `create()` function can be used to add a skill to the store.
+- **`install()` takes a skill of the local store.** One found by a remote search is
+  not there: install it with `install_from_github` when it has `on_github`, else as its
+  `url` says. The `create()` function adds a new skill to the store.
 - **Every built-in host now reads SKILL.md folders natively.** `cursor`, `copilot`,
   `gemini` and `cline` share `.agents/skills` with `codex`, so one install serves
   them all, and uninstalling for one removes it for all. The lossy rules-file

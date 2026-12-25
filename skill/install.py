@@ -6,6 +6,7 @@ GitHub into the user's agent host.
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -213,7 +214,8 @@ def install_from_github(
     repo : str
         The GitHub ``owner/repo`` that publishes the skills (e.g. ``'thorwhalen/skill'``).
     names : str | list[str]
-        A single skill name or a list of skill names to install.
+        A single skill name or a list of them. ``gh`` also takes the path of a skill's
+        ``SKILL.md`` in the repository (``skills/pdf/SKILL.md``).
     agent : str
         The agent host to install into (default ``'claude-code'``). Ignored for previews.
     preview : bool
@@ -490,7 +492,11 @@ def _rules_text(content: str) -> str:
     >>> _rules_text('a\\r\\nb')
     'a\\nb\\n'
     """
-    return content.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n") + "\n"
+    return _plain_line_ends(content).rstrip("\n") + "\n"
+
+
+def _plain_line_ends(text: str) -> str:
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _translated(skill: Skill, format: str) -> str | None:
@@ -504,31 +510,66 @@ def _translated(skill: Skill, format: str) -> str | None:
         return None
 
 
-def _rules_file_state(
-    dest: Path, skill: Skill, *, target: AgentTarget, key: str | None
+def _rules_text_state(
+    text: str, skill: Skill, *, target: AgentTarget, key: str | None
 ) -> str:
-    """What the rules file at ``dest`` is to ``skill``, installed there for ``target``.
+    """What ``text``, a rules file or a skill's section of a shared one, is to ``skill``.
 
-    ``"none"`` (nothing there, or a link whose target is gone), ``"ours"`` (written by
-    :func:`install` for the same ``key`` and not edited since, or without a stamp the
-    very text it would write), ``"edited"`` (ours, changed since) or ``"foreign"``
-    (one that cannot be read included).
+    ``"ours"`` (written by :func:`install` for the same ``key`` and not edited since, or
+    without a stamp the very text it would write for ``target``), ``"edited"`` (ours,
+    changed since), ``"other"`` (written by it for another skill) or ``"foreign"``.
     """
-    if not dest.exists():
-        return "none"
-    try:
-        text = dest.read_text(encoding="utf-8", errors="replace")
-    except OSError:  # a folder, or closed to us
-        return "foreign"
-    origin = _rules_file_origin(key, skill.meta.name)
     line = mark_pattern(RULES_FILE_MARKER).search(text)
-    stamped = line is not None and line.start() == _front_matter_end(text)
-    if stamped and line.group(0).endswith(f"Do not edit: {origin} -->"):
+    if line is not None and not text[_front_matter_end(text) : line.start()].strip():
+        origin = _rules_file_origin(key, skill.meta.name)
+        if not line.group(0).endswith(f"Do not edit: {origin} -->"):
+            return "other"
         digest, unstamped = unstamp(text, marker=RULES_FILE_MARKER)
         return "ours" if sha256_text(_rules_text(unstamped)) == digest else "edited"
     expected = _translated(skill, target.format)
     same = expected is not None and _rules_text(text) == _rules_text(expected)
     return "ours" if same else "foreign"
+
+
+def _rules_file_state(
+    dest: Path, skill: Skill, *, target: AgentTarget, key: str | None
+) -> str:
+    """What the rules file at ``dest``, or the skill's section of it when it is shared, is
+    to ``skill``, installed there for ``target``: ``"none"`` (nothing there, or a link
+    whose target is gone), ``"broken"`` (its first line is there, and :func:`_section`
+    does not know what belongs to it), else what :func:`_rules_text_state` says (``"foreign"`` for a
+    file that cannot be read)."""
+    if not dest.exists():
+        return "none"
+    try:
+        text = dest.read_bytes().decode(**_SHARED_TEXT)
+    except OSError:  # a folder, or closed to us
+        return "foreign"
+    if target.appends:
+        section = _section(text, skill.meta.name)
+        if section is None:
+            return "broken" if _has_first_line(text, skill.meta.name) else "none"
+        text = section[1]
+    text = _plain_line_ends(text).encode("utf-8", "replace").decode("utf-8")
+    return _rules_text_state(text, skill, target=target, key=key)
+
+
+#: Why a rules file or a section is not replaced without ``force``, by its state.
+_KEPT_BECAUSE = {
+    "ours": "is a link",
+    "edited": "was edited since it was installed",
+    "other": "was installed for another skill of that name",
+    "foreign": "does not begin with the mark of this install (a person or an earlier "
+    "version wrote it, or something was written above the mark)",
+    "broken": "does not have one first and one last line, each alone on its line, so "
+    "where it ends is not known",
+}
+
+
+def _stamped(content: str, *, skill: Skill, key: str | None) -> str:
+    """``content``, a translated skill, as :func:`install` writes it in Markdown."""
+    origin = _rules_file_origin(key, skill.meta.name)
+    return stamp(_rules_text(content), marker=RULES_FILE_MARKER, source=origin)
 
 
 def _write_rules_file(
@@ -541,9 +582,11 @@ def _write_rules_file(
     force: bool,
 ) -> None:
     """Write ``content``, a translated skill, as a rules file of its own at ``dest``,
-    stamped as generated when it is Markdown (a registered target may write another format).
+    stamped as generated when it is Markdown (``.md`` or ``.mdc``).
 
-    A file :func:`install` wrote for the same skill, not edited since, is refreshed.
+    A file :func:`install` wrote for the same skill, not edited since, is refreshed. In
+    another format, which a registered target may write, there is no stamp to know it by:
+    it is refreshed only while the skill has not changed, and needs ``force`` after that.
     Anything else, a link that leads somewhere included, raises ``FileExistsError`` unless
     ``force``; then a link is replaced by the file, never written through. A folder is
     never replaced.
@@ -552,18 +595,12 @@ def _write_rules_file(
     if dest.is_dir() and not _is_link(dest):
         raise FileExistsError(f"A folder is in the way of a rules file: {dest}")
     if state != "none" and not force and (state != "ours" or _is_link(dest)):
-        what = {
-            "ours": "is a link",
-            "edited": "was edited since it was installed",
-            "foreign": "was not written by this install",
-        }[state]
         raise FileExistsError(
-            f"Target already exists and {what}: {dest}. Use force=True to overwrite."
+            f"Target already exists and {_KEPT_BECAUSE[state]}: {dest}. "
+            "Use force=True to overwrite."
         )
-    text = _rules_text(content)
-    if dest.suffix in (".md", ".mdc"):
-        origin = _rules_file_origin(key, skill.meta.name)
-        text = stamp(text, marker=RULES_FILE_MARKER, source=origin)
+    markdown = dest.suffix in (".md", ".mdc")
+    text = _stamped(content, skill=skill, key=key) if markdown else _rules_text(content)
     data = text.encode("utf-8")  # before anything is removed
     if _is_link(dest):
         _remove_tree(dest)
@@ -577,11 +614,12 @@ def _how_to_remove(
     """How to be rid of the rules file (or section) at ``path``, for a warning."""
     if key is None or (target.appends and path.is_symlink()):
         known = False  # uninstall takes a key of the store, and edits no file by a link
-    elif target.appends:
-        known = True
     else:
         state = _rules_file_state(path, skill, target=target, key=key)
-        known = state != "foreign"
+        # (a section is there for this skill's name, whoever wrote it: naming it is enough)
+        known = state not in ("other", "broken") and (
+            target.appends or state != "foreign"
+        )
     if known:
         how = f"agent_targets=[{target_name!r}], scope='project'"
         return f"Remove it with uninstall({key!r}, {how})"
@@ -593,7 +631,7 @@ def _legacy_artifacts(
     host: str, project_dir, skill_name: str
 ) -> list[tuple[str, AgentTarget, Path]]:
     """Rules files of the skill's name for ``host`` that exist, each with its target's
-    name and the target."""
+    name and the target. A shared file that cannot be read is told in a warning."""
     found = []
     for name, t in AGENT_TARGETS.items():
         if not (
@@ -601,12 +639,19 @@ def _legacy_artifacts(
         ):
             continue
         dest = t.format_project_path(project_dir, skill_name)
-        if dest is None or not dest.is_file():
+        try:
+            if dest is None or not dest.is_file():
+                continue
+            if t.appends and not _has_first_line(_read_shared(dest), skill_name):
+                continue
+        except (OSError, ValueError) as error:
+            warnings.warn(
+                f"{dest} could not be read, so it may have a section for "
+                f"{skill_name!r}, which {host} would load as well: {error}",
+                stacklevel=2,
+            )
             continue
-        if not t.appends or f"<!-- skill:{skill_name} -->" in dest.read_text(
-            errors="replace"
-        ):
-            found.append((name, t, dest))
+        found.append((name, t, dest))
     return found
 
 
@@ -758,8 +803,10 @@ def install(
     force : bool
         If True, overwrite existing files/links. Without it, whatever this package did
         not install for the same skill, or was edited since, raises ``FileExistsError``,
-        rules files included. A skill's section of a shared file (``copilot-instructions``,
-        ``gemini-md``) is always rewritten.
+        rules files and a skill's section of a shared one (``copilot-instructions``,
+        ``gemini-md``) included. So does, once the skill has changed, a file that a
+        registered translator writes in another format than Markdown. Not even with it is
+        a section replaced whose first or last line is missing (``FileExistsError``).
     project_dir : Path | str | None
         Project root. Auto-detected if None.
     store : LocalSkillStore | None
@@ -769,7 +816,12 @@ def install(
         store = LocalSkillStore()
 
     if key not in store:
-        raise KeyError(f"Skill {key!r} not found in local store. Fetch it first.")
+        raise KeyError(
+            f"Skill {key!r} not found in local store. If `skill search` found it, install "
+            "it with the `skill gh-install` line shown below it (in Python: "
+            "install_from_github(*result.on_github)), or as its url says where there is no "
+            "such line. `create` makes a new one."
+        )
 
     skill = store[key]
 
@@ -866,8 +918,10 @@ def _install_to_targets(
                 continue
             content = translator(skill)
             if target.appends:
-                # A shared instructions file: append the skill as a section
-                _append_or_create(dest, content, skill_name)
+                # A shared instructions file: the skill is a section of it
+                _write_section(
+                    dest, content, skill, target=target, key=key, force=force
+                )
             else:
                 _write_rules_file(
                     dest, content, skill, target=target, key=key, force=force
@@ -1031,7 +1085,10 @@ def install_from_package(
 
     Finds them with :func:`find_package_skills`, validates each (an invalid skill is
     skipped with a warning), and links or copies it to every agent target. Returns
-    ``{skill_name: {agent_target: path}}``. ``agent_targets``, ``scope`` and ``copy``
+    ``{skill_name: {agent_target: path}}``. Where one cannot be installed for one target,
+    all the others are, and then an error says what is installed and what is not:
+    ``FileExistsError`` when something that needs ``force`` is in the way of one, else
+    ``OSError`` or ``ValueError`` (it does not fit there). ``agent_targets``, ``scope`` and ``copy``
     default to the config, as in :func:`install`.
     """
     source = find_package_skills(distribution)
@@ -1047,6 +1104,7 @@ def install_from_package(
                 "or run from within a project directory."
             )
     installed: dict[str, dict[str, Path]] = {}
+    failed: list[tuple[str, Exception]] = []
     for name, skill_dir in _iter_skill_dirs(source):
         skill, unreadable = _load_skill(skill_dir)
         issues = [unreadable] if skill is None else _validate_skill(skill)
@@ -1056,38 +1114,139 @@ def install_from_package(
                 stacklevel=2,
             )
             continue
-        installed[name] = _install_to_targets(
-            skill,
-            skill_dir,
-            targets=targets,
-            scope=scope,
-            project_dir=project_dir,
-            copy=copy,
-            force=force,
-        )
+        installed[name] = {}
+        for target in dict.fromkeys(targets):
+            try:
+                installed[name] |= _install_to_targets(
+                    skill,
+                    skill_dir,
+                    targets=[target],
+                    scope=scope,
+                    project_dir=project_dir,
+                    copy=copy,
+                    force=force,
+                )
+            except (OSError, ValueError) as error:
+                failed.append((f"{name} for {target}", error))
+    if failed:
+        done = [f"{name} for {', '.join(at)}" for name, at in installed.items() if at]
+        lines = [f"Not installed: {what}: {error}" for what, error in failed]
+        lines.append(f"Installed: {'; '.join(done) or 'nothing'}.")
+        for kind in (FileExistsError, OSError, ValueError):
+            if any(isinstance(error, kind) for _, error in failed):
+                raise kind("\n".join(lines))
     return installed
 
 
-def _append_or_create(path: Path, content: str, skill_name: str) -> None:
-    """Append content to a file, or create it. Avoids duplicates by skill name."""
-    marker = f"<!-- skill:{skill_name} -->"
-    end_marker = f"<!-- /skill:{skill_name} -->"
+def _section_marks(skill_name: str) -> tuple[str, str]:
+    """The first and the last line of a skill's section of a shared rules file."""
+    return f"<!-- skill:{skill_name} -->", f"<!-- /skill:{skill_name} -->"
 
-    if path.exists():
-        existing = path.read_text()
-        if marker in existing:
-            # Replace existing section
-            start = existing.index(marker)
-            end = existing.index(end_marker) + len(end_marker)
-            existing = existing[:start] + existing[end:]
-            existing = existing.rstrip() + "\n\n"
-        else:
-            existing = existing.rstrip() + "\n\n"
+
+#: A first or last line of any skill's section: such a mark counts only alone on its line,
+#: since a text may well speak of one.
+_MARK_LINE = re.compile(
+    r"^\ufeff?[ \t]*(?P<mark><!-- /?skill:[^\r\n]+? -->)(?=[ \t]*\r?$)", re.MULTILINE
+)
+
+
+def _find_mark(text: str, mark: str, start: int = 0) -> tuple[int, int] | None:
+    """Where ``mark`` stands alone on a line of ``text``, from ``start`` on."""
+    found = (m.span("mark") for m in _MARK_LINE.finditer(text) if m["mark"] == mark)
+    return next((span for span in found if span[0] >= start), None)
+
+
+def _has_first_line(text: str, skill_name: str) -> bool:
+    return _find_mark(text, _section_marks(skill_name)[0]) is not None
+
+
+def _section(text: str, skill_name: str) -> tuple[str, str, str] | None:
+    """``text`` cut in what stands before the section of ``skill_name``, what is between
+    its first and last line, and what stands after it; None when it has not both lines, or
+    a second first line between them, so that what belongs to the section is not known.
+
+    >>> _section("mine\\n<!-- skill:a -->\\nx\\n<!-- /skill:a -->\\n", "a")
+    ('mine\\n', 'x\\n', '\\n')
+    """
+    first, last = _section_marks(skill_name)
+    opened = _find_mark(text, first)
+    closed = opened and _find_mark(text, last, opened[1])
+    if not closed or _find_mark(text[: closed[0]], first, opened[1]):
+        return None
+    body = text[opened[1] : closed[0]].partition("\n")[2]  # (past the end of that line)
+    return text[: opened[0]], body, text[closed[1] :]
+
+
+#: A shared file is somebody's own: line ends, and bytes that are no UTF-8, are written
+#: back as they were.
+_SHARED_TEXT = {"encoding": "utf-8", "errors": "surrogateescape"}
+_UTF16_MARKS = ("\udcff\udcfe", "\udcfe\udcff")
+
+
+def _read_shared(path: Path) -> str:
+    """The text of a shared rules file; ``ValueError`` for UTF-16, which some Windows
+    tools write (each letter of plain text is there two bytes, one of them zero), and in
+    which a section cannot be written."""
+    text = path.read_bytes().decode(**_SHARED_TEXT)
+    if "\0" in text[:2] or text.startswith(_UTF16_MARKS):
+        raise ValueError(f"{path} is UTF-16 text: save it as UTF-8 first")
+    return text
+
+
+def _line_end(text: str) -> str:
+    """The line end of ``text``, by its first line; the system's own when it has none.
+
+    >>> _line_end("a\\r\\nb\\n"), _line_end("a\\n")
+    ('\\r\\n', '\\n')
+    """
+    first_line, found, _ = text.partition("\n")
+    if not found:
+        return os.linesep
+    return "\r\n" if first_line.endswith("\r") else "\n"
+
+
+def _write_section(
+    path: Path,
+    content: str,
+    skill: Skill,
+    *,
+    target: AgentTarget,
+    key: str | None,
+    force: bool,
+) -> None:
+    """Write ``content``, a translated skill, as the skill's section of the shared file at
+    ``path``: where that section stands, else at the end. It is stamped as a rules file of
+    its own is, and one that is not ours or was edited raises ``FileExistsError`` unless
+    ``force``. So does, ``force`` or not, one that lost its last line: where it ends, and
+    what follows is somebody's own, is not known. A skill whose text has such a line, of its
+    own section or of another skill's, raises ``ValueError``."""
+    text = _read_shared(path) if path.exists() else ""
+    first, last = _section_marks(skill.meta.name)
+    state = _rules_file_state(path, skill, target=target, key=key)
+    if state == "broken" or (state not in ("none", "ours") and not force):
+        remedy = (
+            f"Put {last} back where it ends, or remove what is left of it."
+            if state == "broken"
+            else "Use force=True to overwrite it."
+        )
+        raise FileExistsError(
+            f"The section {first} of {path} {_KEPT_BECAUSE[state]}. {remedy}"
+        )
+    if quoted := _MARK_LINE.search(content):
+        raise ValueError(
+            f"The skill {skill.meta.name!r} quotes a line {quoted['mark']}, so it cannot "
+            f"be a section of {path}: install it for {target.host_name!r} instead"
+        )
+    eol = _line_end(text)
+    if state == "none":
+        before, after = text.rstrip() + eol * 2 if text.strip() else "", eol
     else:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        existing = ""
-
-    path.write_text(f"{existing}{marker}\n{content}\n{end_marker}\n")
+        before, _, after = _section(text, skill.meta.name)
+    section = f"{first}\n{_stamped(content, skill=skill, key=key)}{last}"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(
+        (before + section.replace("\n", eol) + after).encode(**_SHARED_TEXT)
+    )
 
 
 def uninstall(
@@ -1110,6 +1269,8 @@ def uninstall(
     as a skill of the same name written by hand or by another installer, is left alone
     with a warning. So is a copied folder edited since it was installed; a rules file
     this package wrote goes with its edits when its own target (``cursor-rules``) is named.
+    So does the section of the skill's name in a shared file (``gemini-md``), whoever wrote
+    it, unless it was installed for another skill or its first or last line is missing.
     """
     if store is None:
         store = LocalSkillStore()
@@ -1152,8 +1313,26 @@ def uninstall(
                     f"{dest.name} is a symlink; not editing it for {target_name!r}",
                     stacklevel=2,
                 )
-            elif dest.is_file() and _remove_section(dest, skill_name):
-                removed[target_name] = dest
+                continue
+            if not dest.is_file():
+                continue
+            state = _rules_file_state(dest, skill, target=target, key=key)
+            kept = {
+                "other": f"is not an installation of {key!r}",
+                "broken": _KEPT_BECAUSE["broken"],
+            }.get(state)
+            try:
+                if state != "none" and not kept:
+                    _remove_section(dest, skill_name)
+                    removed[target_name] = dest
+            except (OSError, ValueError) as error:
+                kept = f"could not be removed: {error}"
+            if kept:
+                warnings.warn(
+                    f"The section {skill_name!r} of {dest} {kept}; leaving it alone "
+                    "(delete it yourself if it is an older copy of this skill)",
+                    stacklevel=2,
+                )
         elif dest in removed.values():
             removed[target_name] = dest  # a shared folder, already removed in this call
         elif dest.exists() or dest.is_symlink():
@@ -1210,9 +1389,9 @@ def _remove_legacy_artifacts(
 ) -> dict[str, Path]:
     """Remove the rules-file installs an earlier version wrote for ``host``, when ours.
 
-    Ours means: a file this package wrote and nobody edited since, or our marked section
-    of a shared file, holding what this package writes for the skill today. Anything
-    else is left with a warning that says how to remove it.
+    Ours means: a file, or a section of a shared one, that this package wrote for the
+    skill and nobody edited since. Anything else is left with a warning that says how to
+    remove it.
     """
     removed = {}
     skill_name = skill.meta.name
@@ -1221,17 +1400,18 @@ def _remove_legacy_artifacts(
             continue
         if target.appends and path.is_symlink():
             continue  # never edit through a link (GEMINI.md -> AGENTS.md)
-        if target.appends:
-            section = _section_body(path.read_text(errors="replace"), skill_name)
-            ours = section is not None and section == _translated(skill, target.format)
-        else:
-            ours = _rules_file_state(path, skill, target=target, key=key) == "ours"
-        if ours:
-            if target.appends:
-                _remove_section(path, skill_name)
-            else:
-                path.unlink()
-            removed[name] = path
+        if _rules_file_state(path, skill, target=target, key=key) == "ours":
+            try:
+                if target.appends:
+                    _remove_section(path, skill_name)
+                else:
+                    path.unlink()
+                removed[name] = path
+            except OSError as error:
+                warnings.warn(
+                    f"{skill_name!r} could not be removed from {path}: {error}",
+                    stacklevel=3,
+                )
         else:
             how = _how_to_remove(path, skill, target_name=name, target=target, key=key)
             warnings.warn(
@@ -1437,28 +1617,10 @@ def link_skills(
     return installed
 
 
-def _section_body(content: str, skill_name: str) -> str | None:
-    """The text :func:`_append_or_create` wrote between a skill's markers, if present."""
-    marker = f"<!-- skill:{skill_name} -->\n"
-    end_marker = f"\n<!-- /skill:{skill_name} -->"
-    start = content.find(marker)
-    end = content.find(end_marker, start + len(marker)) if start >= 0 else -1
-    return content[start + len(marker) : end] if end >= 0 else None
-
-
-def _remove_section(path: Path, skill_name: str) -> bool:
-    """Remove a skill's section from a shared instructions file (Copilot, Gemini).
-
-    Returns whether there was a section to remove.
-    """
-    marker = f"<!-- skill:{skill_name} -->"
-    end_marker = f"<!-- /skill:{skill_name} -->"
-    content = path.read_text()
-    if marker in content and end_marker in content:
-        start = content.index(marker)
-        end = content.index(end_marker) + len(end_marker)
-        content = content[:start] + content[end:]
-        content = content.strip() + "\n" if content.strip() else ""
-        path.write_text(content)
-        return True
-    return False
+def _remove_section(path: Path, skill_name: str) -> None:
+    """Remove a skill's section, which must be there, from a shared rules file."""
+    text = _read_shared(path)
+    before, _, after = _section(text, skill_name)
+    left = (before + after).strip("\r\n")  # (not the indent of somebody's first line)
+    left = left + _line_end(text) if left.strip() else ""
+    path.write_bytes(left.encode(**_SHARED_TEXT))
