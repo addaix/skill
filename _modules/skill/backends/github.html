@@ -280,7 +280,7 @@
 </span><span id="line-87">                    <span class="n">name</span><span class="o">=</span><span class="n">skill_name</span><span class="p">,</span>
 </span><span id="line-88">                    <span class="n">description</span><span class="o">=</span><span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"description"</span><span class="p">,</span> <span class="s2">""</span><span class="p">)</span> <span class="ow">or</span> <span class="s2">""</span><span class="p">,</span>
 </span><span id="line-89">                    <span class="n">source</span><span class="o">=</span><span class="s2">"github"</span><span class="p">,</span>
-</span><span id="line-90">                    <span class="n">url</span><span class="o">=</span><span class="n">repo</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"html_url"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
+</span><span id="line-90">                    <span class="n">url</span><span class="o">=</span><span class="n">_file_url</span><span class="p">(</span><span class="n">owner</span><span class="p">,</span> <span class="n">repo_name</span><span class="p">,</span> <span class="n">path</span><span class="p">),</span>
 </span><span id="line-91">                    <span class="n">owner</span><span class="o">=</span><span class="n">owner</span><span class="p">,</span>
 </span><span id="line-92">                <span class="p">)</span>
 </span><span id="line-93">            <span class="p">)</span>
@@ -346,7 +346,7 @@
 </span><span id="line-150">                        <span class="n">name</span><span class="o">=</span><span class="n">name</span><span class="p">,</span>
 </span><span id="line-151">                        <span class="n">description</span><span class="o">=</span><span class="s2">""</span><span class="p">,</span>
 </span><span id="line-152">                        <span class="n">source</span><span class="o">=</span><span class="s2">"github"</span><span class="p">,</span>
-</span><span id="line-153">                        <span class="n">url</span><span class="o">=</span><span class="sa">f</span><span class="s2">"https://github.com/</span><span class="si">{</span><span class="n">owner</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+</span><span id="line-153">                        <span class="n">url</span><span class="o">=</span><span class="n">_file_url</span><span class="p">(</span><span class="n">owner</span><span class="p">,</span> <span class="n">repo</span><span class="p">,</span> <span class="n">path</span><span class="p">),</span>
 </span><span id="line-154">                        <span class="n">owner</span><span class="o">=</span><span class="n">owner</span><span class="p">,</span>
 </span><span id="line-155">                    <span class="p">)</span>
 </span><span id="line-156">                <span class="p">)</span>
@@ -358,20 +358,30 @@
 
 </span><span id="line-161">
 </span><span id="line-162">
-</span><span id="line-163"><span class="k">def</span><span class="w"> </span><span class="nf">_skill_name_from_path</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="line-164"><span class="w">    </span><span class="sd">"""Extract skill name from a SKILL.md file path.</span>
-</span><span id="line-165">
-</span><span id="line-166"><span class="sd">    &gt;&gt;&gt; _skill_name_from_path('skills/my-skill/SKILL.md')</span>
-</span><span id="line-167"><span class="sd">    'my-skill'</span>
-</span><span id="line-168"><span class="sd">    &gt;&gt;&gt; _skill_name_from_path('SKILL.md') is None</span>
-</span><span id="line-169"><span class="sd">    True</span>
-</span><span id="line-170"><span class="sd">    &gt;&gt;&gt; _skill_name_from_path('.claude/skills/foo/SKILL.md')</span>
-</span><span id="line-171"><span class="sd">    'foo'</span>
-</span><span id="line-172"><span class="sd">    """</span>
-</span><span id="line-173">    <span class="n">parts</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
-</span><span id="line-174">    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">parts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"SKILL.md"</span><span class="p">:</span>
-</span><span id="line-175">        <span class="k">return</span> <span class="n">parts</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span>
-</span><span id="line-176">    <span class="k">return</span> <span class="kc">None</span>
+</span><span id="line-163"><span class="k">def</span><span class="w"> </span><span class="nf">_file_url</span><span class="p">(</span><span class="n">owner</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">repo</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+</span><span id="line-164"><span class="w">    </span><span class="sd">"""Where to read the file at ``path``; :attr:`skill.base.SkillInfo.on_github` gets from</span>
+</span><span id="line-165"><span class="sd">    it how to install the skill, when its names are plain.</span>
+</span><span id="line-166">
+</span><span id="line-167"><span class="sd">    &gt;&gt;&gt; _file_url('bob', 'tips', 'skills/react tips/SKILL.md')</span>
+</span><span id="line-168"><span class="sd">    'https://github.com/bob/tips/blob/HEAD/skills/react%20tips/SKILL.md'</span>
+</span><span id="line-169"><span class="sd">    """</span>
+</span><span id="line-170">    <span class="k">return</span> <span class="sa">f</span><span class="s2">"https://github.com/</span><span class="si">{</span><span class="n">owner</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">repo</span><span class="si">}</span><span class="s2">/blob/HEAD/</span><span class="si">{</span><span class="n">urllib</span><span class="o">.</span><span class="n">request</span><span class="o">.</span><span class="n">quote</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+</span><span id="line-171">
+</span><span id="line-172">
+</span><span id="line-173"><span class="k">def</span><span class="w"> </span><span class="nf">_skill_name_from_path</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+</span><span id="line-174"><span class="w">    </span><span class="sd">"""Extract skill name from a SKILL.md file path.</span>
+</span><span id="line-175">
+</span><span id="line-176"><span class="sd">    &gt;&gt;&gt; _skill_name_from_path('skills/my-skill/SKILL.md')</span>
+</span><span id="line-177"><span class="sd">    'my-skill'</span>
+</span><span id="line-178"><span class="sd">    &gt;&gt;&gt; _skill_name_from_path('SKILL.md') is None</span>
+</span><span id="line-179"><span class="sd">    True</span>
+</span><span id="line-180"><span class="sd">    &gt;&gt;&gt; _skill_name_from_path('.claude/skills/foo/SKILL.md')</span>
+</span><span id="line-181"><span class="sd">    'foo'</span>
+</span><span id="line-182"><span class="sd">    """</span>
+</span><span id="line-183">    <span class="n">parts</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"</span><span class="se">\\</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"/"</span><span class="p">)</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">)</span>
+</span><span id="line-184">    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">parts</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span> <span class="ow">and</span> <span class="n">parts</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"SKILL.md"</span><span class="p">:</span>
+</span><span id="line-185">        <span class="k">return</span> <span class="n">parts</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">]</span>
+</span><span id="line-186">    <span class="k">return</span> <span class="kc">None</span>
 </span></code></pre></div>
     </div></div>
           </main>
@@ -385,7 +395,7 @@
 </footer>
     </div>
     
-    <script src="../../../_static/documentation_options.js?v=c54c130b"></script>
+    <script src="../../../_static/documentation_options.js?v=0ec583c6"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>

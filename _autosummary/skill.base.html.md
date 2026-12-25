@@ -90,6 +90,21 @@ Lightweight metadata for search results (no body).
 'owner/test'
 ```
 
+#### *property* on_github *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [str](https://docs.python.org/3/builtins/stdtypes.html#str)] | [None](https://docs.python.org/3/builtins/constants.html#None)*
+
+`(owner/repo, path of the SKILL.md)` of a skill whose `url` leads to its
+folder or file on GitHub: the arguments of `skill.install_from_github()`. None
+for any other url: elsewhere, a repository without saying which skill of it, a
+skill that is the whole repository (which `gh skill` does not install), a branch
+other than `main`, `master` or `HEAD`, or a name with unusual characters.
+
+```pycon
+>>> url = 'https://github.com/anthropics/skills/tree/main/skills/pdf'
+>>> SkillInfo('anthropics/skills/pdf', 'PDF', '', 'awesome-list', url=url).on_github
+('anthropics/skills', 'skills/pdf/SKILL.md')
+>>> SkillInfo('a/x', 'x', '', 'composio', url='https://composio.dev/x').on_github
+```
+
 ### *class* skill.base.SkillMeta(name, description, audience=None, license=None, compatibility=None, metadata=dict(), allowed_tools=list(), extra=dict())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)

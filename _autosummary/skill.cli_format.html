@@ -209,17 +209,20 @@
 <dt class="sig sig-object py" id="skill.cli_format.format_skill_info_table">
 <span class="sig-prename descclassname"><span class="pre">skill.cli_format.</span></span><span class="sig-name descname"><span class="pre">format_skill_info_table</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">items</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/skill/cli_format.html#format_skill_info_table"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.cli_format.format_skill_info_table" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.cli_format.format_skill_info_table'">¶</a></dt>
 <dd><p>Format a list of SkillInfo as an aligned, readable table.</p>
-<p>Shows URL on a second line when available.</p>
+<p>Shows URL on a second line when available, and below it the command that installs a
+skill found on GitHub.</p>
 <div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="n">items</span> <span class="o">=</span> <span class="p">[</span>
 </span><span id="line-2"><span class="gp">... </span>    <span class="n">SkillInfo</span><span class="p">(</span><span class="s1">'alice/lint'</span><span class="p">,</span> <span class="s1">'lint'</span><span class="p">,</span> <span class="s1">'Lint Python code'</span><span class="p">,</span> <span class="s1">'local'</span><span class="p">,</span> <span class="n">installed</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
 </span><span id="line-3"><span class="gp">... </span>    <span class="n">SkillInfo</span><span class="p">(</span><span class="s1">'bob/react-tips'</span><span class="p">,</span> <span class="s1">'react-tips'</span><span class="p">,</span> <span class="s1">'React best practices guide'</span><span class="p">,</span> <span class="s1">'github'</span><span class="p">,</span>
-</span><span id="line-4"><span class="gp">... </span>              <span class="n">url</span><span class="o">=</span><span class="s1">'https://github.com/bob/react-tips'</span><span class="p">),</span>
+</span><span id="line-4"><span class="gp">... </span>              <span class="n">url</span><span class="o">=</span><span class="s1">'https://github.com/bob/tips/blob/HEAD/react-tips/SKILL.md'</span><span class="p">),</span>
 </span><span id="line-5"><span class="gp">... </span><span class="p">]</span>
 </span><span id="line-6"><span class="gp">&gt;&gt;&gt; </span><span class="n">out</span> <span class="o">=</span> <span class="n">format_skill_info_table</span><span class="p">(</span><span class="n">items</span><span class="p">)</span>
 </span><span id="line-7"><span class="gp">&gt;&gt;&gt; </span><span class="s1">'✓'</span> <span class="ow">in</span> <span class="n">out</span> <span class="ow">and</span> <span class="s1">'alice/lint'</span> <span class="ow">in</span> <span class="n">out</span>
 </span><span id="line-8"><span class="go">True</span>
-</span><span id="line-9"><span class="gp">&gt;&gt;&gt; </span><span class="s1">'https://github.com/bob/react-tips'</span> <span class="ow">in</span> <span class="n">out</span>
+</span><span id="line-9"><span class="gp">&gt;&gt;&gt; </span><span class="s1">'https://github.com/bob/tips'</span> <span class="ow">in</span> <span class="n">out</span>
 </span><span id="line-10"><span class="go">True</span>
+</span><span id="line-11"><span class="gp">&gt;&gt;&gt; </span><span class="s1">'skill gh-install bob/tips react-tips/SKILL.md'</span> <span class="ow">in</span> <span class="n">out</span>
+</span><span id="line-12"><span class="go">True</span>
 </span></code></pre></div>
 </div>
 <dl class="field-list simple">
@@ -265,7 +268,7 @@
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=c54c130b"></script>
+<script src="../_static/documentation_options.js?v=0ec583c6"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

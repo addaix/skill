@@ -1,4 +1,4 @@
-> built 2026-12-25 03:49 UTC from ae42b9a (master) · skill 0.1.53. Details: build_info.json
+> built 2026-12-25 04:11 UTC from a296bcc (master) · skill 0.1.54. Details: build_info.json
 
 # index.html.md
 
@@ -27,6 +27,7 @@ issues = validate("/path/to/skill-dir")
 
 # Search for skills
 results = search("react best practices", local_only=True)
+# (without local_only: a result with `on_github` installs with install_from_github(*result.on_github))
 
 # Install to an agent target
 install("_local/my-skill", agent_targets=["claude-code"], scope="project")
@@ -704,6 +705,21 @@ Lightweight metadata for search results (no body).
 'owner/test'
 ```
 
+#### *property* on_github *: [tuple](https://docs.python.org/3/builtins/stdtypes.html#tuple)[[str](https://docs.python.org/3/builtins/stdtypes.html#str), [str](https://docs.python.org/3/builtins/stdtypes.html#str)] | [None](https://docs.python.org/3/builtins/constants.html#None)*
+
+`(owner/repo, path of the SKILL.md)` of a skill whose `url` leads to its
+folder or file on GitHub: the arguments of `skill.install_from_github()`. None
+for any other url: elsewhere, a repository without saying which skill of it, a
+skill that is the whole repository (which `gh skill` does not install), a branch
+other than `main`, `master` or `HEAD`, or a name with unusual characters.
+
+```pycon
+>>> url = 'https://github.com/anthropics/skills/tree/main/skills/pdf'
+>>> SkillInfo('anthropics/skills/pdf', 'PDF', '', 'awesome-list', url=url).on_github
+('anthropics/skills', 'skills/pdf/SKILL.md')
+>>> SkillInfo('a/x', 'x', '', 'composio', url='https://composio.dev/x').on_github
+```
+
 ### *class* skill.base.SkillMeta(name, description, audience=None, license=None, compatibility=None, metadata=dict(), allowed_tools=list(), extra=dict())
 
 Bases: [`object`](https://docs.python.org/3/builtins/functions.html#object)
@@ -1011,18 +1027,21 @@ True
 
 Format a list of SkillInfo as an aligned, readable table.
 
-Shows URL on a second line when available.
+Shows URL on a second line when available, and below it the command that installs a
+skill found on GitHub.
 
 ```pycon
 >>> items = [
 ...     SkillInfo('alice/lint', 'lint', 'Lint Python code', 'local', installed=True),
 ...     SkillInfo('bob/react-tips', 'react-tips', 'React best practices guide', 'github',
-...               url='https://github.com/bob/react-tips'),
+...               url='https://github.com/bob/tips/blob/HEAD/react-tips/SKILL.md'),
 ... ]
 >>> out = format_skill_info_table(items)
 >>> '✓' in out and 'alice/lint' in out
 True
->>> 'https://github.com/bob/react-tips' in out
+>>> 'https://github.com/bob/tips' in out
+True
+>>> 'skill gh-install bob/tips react-tips/SKILL.md' in out
 True
 ```
 
@@ -2854,18 +2873,18 @@ This site publishes the same documentation in forms that fit an agent’s contex
 
 # About this build
 
-This documentation was built on **2026-12-25 03:49 UTC** from commit ae42b9a on branch master, for **skill 0.1.53** (from pyproject.toml).
+This documentation was built on **2026-12-25 04:11 UTC** from commit a296bcc on branch master, for **skill 0.1.54** (from pyproject.toml).
 
 #### WARNING
 The documentation and the package may be misaligned:
 
-- The documented version (0.1.53) is behind the latest release on PyPI (0.1.54): `pip install skill` gives newer code than these docs describe.
+- The documented version (0.1.54) is behind the latest release on PyPI (0.1.55): `pip install skill` gives newer code than these docs describe.
 
 ## Source
 
 |                     |                                          |
 |---------------------|------------------------------------------|
-| Commit              | ae42b9ad52c7f889c163616188f1f0c4338d4736 |
+| Commit              | a296bcc944a9e903f958698c7b1752e208ee8614 |
 | Branch              | master                                   |
 | Tags at this commit | none                                     |
 | Working tree        | clean                                    |
@@ -2876,9 +2895,9 @@ The documentation and the package may be misaligned:
 |              |                                                                               |
 |--------------|-------------------------------------------------------------------------------|
 | Repository   | addaix/skill                                                                  |
-| Run          | 51719599908                                                                   |
+| Run          | 51722241188                                                                   |
 | Ref          | refs/heads/master                                                             |
-| Event commit | ae42b9ad52c7f889c163616188f1f0c4338d4736 (in the history of the built commit) |
+| Event commit | a296bcc944a9e903f958698c7b1752e208ee8614 (in the history of the built commit) |
 
 ## Tools
 
@@ -2903,13 +2922,13 @@ The documentation and the package may be misaligned:
 
 ## Package on PyPI
 
-Latest release: 0.1.54, newer than the documented version (0.1.53).
+Latest release: 0.1.55, newer than the documented version (0.1.54).
 
 ## Reproduce
 
 ```bash
 git clone https://github.com/addaix/skill && cd skill
-git checkout ae42b9ad52c7f889c163616188f1f0c4338d4736
+git checkout a296bcc944a9e903f958698c7b1752e208ee8614
 pip install "epythet==0.2.32"
 epythet quickstart . --ignore tests/ scrap/ examples/
 ```

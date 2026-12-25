@@ -259,6 +259,21 @@ verbatim in <a class="reference internal" href="#skill.base.SkillMeta.extra" tit
 </div>
 <dl class="field-list simple">
 </dl>
+<dl class="py property">
+<dt class="sig sig-object py" id="skill.base.SkillInfo.on_github">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">on_github</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#tuple" rel="nofollow noopener" title="(in Python v3.15)"><span class="pre">tuple</span><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" rel="nofollow noopener" title="(in Python v3.15)"><span class="pre">str</span><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" rel="nofollow noopener" title="(in Python v3.15)"><span class="pre">str</span><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" rel="nofollow noopener" title="(in Python v3.15)"><span class="pre">None</span><svg fill="currentColor" height="1em" stroke="none" viewbox="0 96 960 960" width="1em" xmlns="http://www.w3.org/2000/svg"><path d="M188 868q-11-11-11-28t11-28l436-436H400q-17 0-28.5-11.5T360 336q0-17 11.5-28.5T400 296h320q17 0 28.5 11.5T760 336v320q0 17-11.5 28.5T720 696q-17 0-28.5-11.5T680 656V432L244 868q-11 11-28 11t-28-11Z"></path></svg></a></span><a @click.prevent="window.navigator.clipboard.writeText($el.href); $el.setAttribute('data-tooltip', 'Copied!'); setTimeout(() =&gt; $el.setAttribute('data-tooltip', 'Copy link to this element'), 2000)" aria-label="Copy link to this element" class="headerlink" data-tooltip="Copy link to this element" href="#skill.base.SkillInfo.on_github" x-intersect.margin.0%.0%.-70%.0%="activeSection = '#skill.base.SkillInfo.on_github'">¶</a></dt>
+<dd><p><code class="docutils literal notranslate"><span class="pre">(owner/repo,</span> <span class="pre">path</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">SKILL.md)</span></code> of a skill whose <code class="docutils literal notranslate"><span class="pre">url</span></code> leads to its
+folder or file on GitHub: the arguments of <code class="xref py py-func docutils literal notranslate"><span class="pre">skill.install_from_github()</span></code>. None
+for any other url: elsewhere, a repository without saying which skill of it, a
+skill that is the whole repository (which <code class="docutils literal notranslate"><span class="pre">gh</span> <span class="pre">skill</span></code> does not install), a branch
+other than <code class="docutils literal notranslate"><span class="pre">main</span></code>, <code class="docutils literal notranslate"><span class="pre">master</span></code> or <code class="docutils literal notranslate"><span class="pre">HEAD</span></code>, or a name with unusual characters.</p>
+<div class="doctest highlight-default notranslate"><div class="highlight"><pre><span></span><code><span id="line-1"><span class="gp">&gt;&gt;&gt; </span><span class="n">url</span> <span class="o">=</span> <span class="s1">'https://github.com/anthropics/skills/tree/main/skills/pdf'</span>
+</span><span id="line-2"><span class="gp">&gt;&gt;&gt; </span><span class="n">SkillInfo</span><span class="p">(</span><span class="s1">'anthropics/skills/pdf'</span><span class="p">,</span> <span class="s1">'PDF'</span><span class="p">,</span> <span class="s1">''</span><span class="p">,</span> <span class="s1">'awesome-list'</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="n">url</span><span class="p">)</span><span class="o">.</span><span class="n">on_github</span>
+</span><span id="line-3"><span class="go">('anthropics/skills', 'skills/pdf/SKILL.md')</span>
+</span><span id="line-4"><span class="gp">&gt;&gt;&gt; </span><span class="n">SkillInfo</span><span class="p">(</span><span class="s1">'a/x'</span><span class="p">,</span> <span class="s1">'x'</span><span class="p">,</span> <span class="s1">''</span><span class="p">,</span> <span class="s1">'composio'</span><span class="p">,</span> <span class="n">url</span><span class="o">=</span><span class="s1">'https://composio.dev/x'</span><span class="p">)</span><span class="o">.</span><span class="n">on_github</span>
+</span></code></pre></div>
+</div>
+</dd></dl>
 </dd></dl>
 <dl class="py class">
 <dt class="sig sig-object py" id="skill.base.SkillMeta">
@@ -416,7 +431,10 @@ else <code class="docutils literal notranslate"><span class="pre">None</span></c
 <li><a :data-current="activeSection === '#skill.base.Skill.write_to'" class="reference internal" href="#skill.base.Skill.write_to"><code class="docutils literal notranslate"><span class="pre">Skill.write_to()</span></code></a></li>
 </ul>
 </li>
-<li><a :data-current="activeSection === '#skill.base.SkillInfo'" class="reference internal" href="#skill.base.SkillInfo"><code class="docutils literal notranslate"><span class="pre">SkillInfo</span></code></a></li>
+<li><a :data-current="activeSection === '#skill.base.SkillInfo'" class="reference internal" href="#skill.base.SkillInfo"><code class="docutils literal notranslate"><span class="pre">SkillInfo</span></code></a><ul>
+<li><a :data-current="activeSection === '#skill.base.SkillInfo.on_github'" class="reference internal" href="#skill.base.SkillInfo.on_github"><code class="docutils literal notranslate"><span class="pre">SkillInfo.on_github</span></code></a></li>
+</ul>
+</li>
 <li><a :data-current="activeSection === '#skill.base.SkillMeta'" class="reference internal" href="#skill.base.SkillMeta"><code class="docutils literal notranslate"><span class="pre">SkillMeta</span></code></a><ul>
 <li><a :data-current="activeSection === '#skill.base.SkillMeta.extra'" class="reference internal" href="#skill.base.SkillMeta.extra"><code class="docutils literal notranslate"><span class="pre">SkillMeta.extra</span></code></a></li>
 <li><a :data-current="activeSection === '#skill.base.SkillMeta.to_dict'" class="reference internal" href="#skill.base.SkillMeta.to_dict"><code class="docutils literal notranslate"><span class="pre">SkillMeta.to_dict()</span></code></a></li>
@@ -441,7 +459,7 @@ else <code class="docutils literal notranslate"><span class="pre">None</span></c
 </div>
 </footer>
 </div>
-<script src="../_static/documentation_options.js?v=c54c130b"></script>
+<script src="../_static/documentation_options.js?v=0ec583c6"></script>
 <script src="../_static/doctools.js?v=fd6eb6e6"></script>
 <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
 <script src="../_static/clipboard.min.js?v=a7894cd8"></script>

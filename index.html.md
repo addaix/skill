@@ -23,6 +23,7 @@ issues = validate("/path/to/skill-dir")
 
 # Search for skills
 results = search("react best practices", local_only=True)
+# (without local_only: a result with `on_github` installs with install_from_github(*result.on_github))
 
 # Install to an agent target
 install("_local/my-skill", agent_targets=["claude-code"], scope="project")

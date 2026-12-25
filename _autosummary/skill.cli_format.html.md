@@ -58,18 +58,21 @@ True
 
 Format a list of SkillInfo as an aligned, readable table.
 
-Shows URL on a second line when available.
+Shows URL on a second line when available, and below it the command that installs a
+skill found on GitHub.
 
 ```pycon
 >>> items = [
 ...     SkillInfo('alice/lint', 'lint', 'Lint Python code', 'local', installed=True),
 ...     SkillInfo('bob/react-tips', 'react-tips', 'React best practices guide', 'github',
-...               url='https://github.com/bob/react-tips'),
+...               url='https://github.com/bob/tips/blob/HEAD/react-tips/SKILL.md'),
 ... ]
 >>> out = format_skill_info_table(items)
 >>> '✓' in out and 'alice/lint' in out
 True
->>> 'https://github.com/bob/react-tips' in out
+>>> 'https://github.com/bob/tips' in out
+True
+>>> 'skill gh-install bob/tips react-tips/SKILL.md' in out
 True
 ```
 
