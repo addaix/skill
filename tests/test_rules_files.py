@@ -272,3 +272,14 @@ def test_the_advice_about_a_shared_file_behind_a_link(tmp_path):
     (tmp_path / "GEMINI.md").symlink_to("AGENTS.md")
     with pytest.warns(UserWarning, match="Delete that section yourself"):
         install("alice/lint", agent_targets=["gemini"], **kw)
+
+
+def test_a_blank_line_above_the_generated_line_is_an_edit(case):
+    """The file stays known as ours, so that uninstall removes it when it is named."""
+    target, dest, _, kw = case
+    install("alice/lint", **kw)
+    text = dest.read_text(encoding="utf-8")
+    dest.write_text(text.replace("<!-- GEN", "\n<!-- GEN", 1), encoding="utf-8")
+    with pytest.raises(FileExistsError, match="edited"):
+        install("alice/lint", **kw)
+    assert uninstall("alice/lint", **kw) == {target: dest}
