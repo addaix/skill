@@ -212,3 +212,197 @@ def test_the_homes_are_those_of_the_machine_by_default(data, home, monkeypatch):
     install_bundled(data, homes=[home])
     monkeypatch.setattr(bundled, "claude_homes", lambda: [home])
     assert set(actions(uninstall_bundled(data)).values()) == {"remove"}
+
+
+def link(at, to):
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.symlink_to(to, target_is_directory=not str(to).endswith(".md"))
+
+
+@pytest.mark.parametrize("copy_first", [False, True])
+def test_the_packages_own_folder_is_never_emptied(tmp_path, home, copy_first):
+    """A home whose ``skills`` is the source itself, which may hold links and copies."""
+    source = tmp_path / "repo"  # no package, and no folder named data
+    for name in ("alpha", "shared"):
+        (source / "skills" / name).mkdir(parents=True)
+        (source / "skills" / name / "SKILL.md").write_text(name)
+    link(source / "skills/beta", source / "skills/shared")
+    if copy_first:
+        (source / "__init__.py").write_text("")
+        install_bundled(package(tmp_path / "site"), homes=[source], force=True, copy=True)
+    link(home / "skills", source / "skills")
+    before = tree(source)
+    for homes in ([home], [source]):
+        assert uninstall_bundled(source, homes=homes) == []
+    assert tree(source) == before
+
+
+def test_a_relative_link_in_a_checkout_stays(data, home, tmp_path):
+    """Such as a project's ``.claude/skills/alpha`` that leads to its own package."""
+    repo = tmp_path / "site"
+    bridge = repo / ".claude/skills/alpha"
+    link(bridge, os.path.join("..", "..", "demo_pkg", "data", "skills", "alpha"))
+    link(home / "skills", bridge.parent)
+    assert actions(uninstall_bundled(data, homes=[home])) == {"alpha": "conflict"}
+    assert os.path.lexists(bridge)
+
+
+def test_a_wrong_source_takes_nothing(data, home, tmp_path):
+    """The home itself, or another home, given as the source."""
+    other_home = tmp_path / "other"
+    install_bundled(data, homes=[home, other_home])
+    before = tree(home), tree(other_home)
+    for source in (home, other_home):
+        uninstall_bundled(source, homes=[home, other_home])
+    assert (tree(home), tree(other_home)) == before
+
+
+def test_a_persons_link_past_the_packages_own_link_stays(data, home, tmp_path):
+    shutil.move(data / "skills/alpha", tmp_path / "real")
+    link(data / "skills/alpha", tmp_path / "real")
+    link(home / "skills/alpha", tmp_path / "real")
+    assert actions(uninstall_bundled(data, homes=[home])) == {"alpha": "conflict"}
+    (home / "skills/alpha").unlink()
+    install_bundled(data, homes=[home])
+    assert actions(uninstall_bundled(data, homes=[home])) == {
+        "alpha": "remove",
+        "scout": "remove",
+    }
+
+
+@pytest.mark.parametrize("wrong", ["demo_pkg", "demo_pkg/dta", "nowhere"])
+def test_what_was_dropped_is_not_guessed_from_a_wrong_folder(data, home, wrong):
+    install_bundled(data, homes=[home], copy=True)
+    before = tree(home)
+    source = data.parent.parent / wrong
+    with pytest.raises(ValueError, match="no 'skills' or 'agents' folder"):
+        uninstall_bundled(source, homes=[home], orphans=True)
+    with pytest.raises(ValueError, match="no 'skills' or 'agents' folder"):
+        install_bundled(source, homes=[home], orphans=True)
+    assert tree(home) == before
+
+
+@pytest.mark.parametrize("closed", ["skills", "skills/alpha"])
+def test_what_is_closed_is_not_dropped(data, home, monkeypatch, closed):
+    install_bundled(data, homes=[home], copy=True)
+    before = tree(home)
+    refuse(monkeypatch, data / closed)
+    if closed == "skills":
+        with pytest.raises(PermissionError):
+            uninstall_bundled(data, homes=[home], orphans=True)
+    else:
+        assert uninstall_bundled(data, homes=[home], orphans=True) == []
+    assert tree(home) == before
+
+
+def refuse(monkeypatch, folder):
+    """``folder`` cannot be read (modes do not stop every user, nor Windows)."""
+    listdir, stat = os.listdir, type(folder).stat
+
+    def closed_listdir(path="."):
+        if str(path) == str(folder):
+            raise PermissionError(13, "Permission denied", str(path))
+        return listdir(path)
+
+    def closed_stat(self, **kwargs):
+        if folder in self.parents:
+            raise PermissionError(13, "Permission denied", str(self))
+        return stat(self, **kwargs)
+
+    monkeypatch.setattr(os, "listdir", closed_listdir)
+    monkeypatch.setattr(type(folder), "stat", closed_stat)
+
+
+def test_a_closed_folder_is_told_and_the_others_go_on(data, home, tmp_path, monkeypatch):
+    homes = [home, tmp_path / "second"]
+    install_bundled(data, homes=homes)
+    refuse(monkeypatch, home / "skills")
+    with pytest.warns(UserWarning, match="skills not removed"):
+        rows = uninstall_bundled(data, homes=homes)
+    assert [(r["name"], r["action"]) for r in rows] == [
+        ("skills", "error"),
+        ("scout", "remove"),
+        ("alpha", "remove"),
+        ("scout", "remove"),
+    ]
+    drop(data)
+    with pytest.warns(UserWarning):
+        rows = install_bundled(data, homes=homes, orphans=True)
+    assert [r["action"] for r in rows] == ["error"]
+
+
+@pytest.mark.parametrize("dropped", [False, True])
+def test_links_to_an_install_that_is_gone_go(data, home, tmp_path, dropped):
+    """The package was in one environment, which was removed, and is in another now."""
+    old = package(tmp_path / "py311")
+    install_bundled(old, homes=[home])
+    link(home / "skills/theirs", tmp_path / "py311/other_pkg/data/skills/theirs")
+    shutil.rmtree(tmp_path / "py311")
+    if dropped:
+        drop(data)
+        told = install_bundled(data, homes=[home], orphans=True)
+        assert actions(told) == {"alpha": "orphan", "scout": "orphan"}
+    rows = uninstall_bundled(data, homes=[home])
+    assert actions(rows) == {"alpha": "remove", "scout": "remove"}
+    assert tree(home) == ["agents", "skills", os.path.join("skills", "theirs")]
+
+
+def test_a_link_to_another_install_that_is_there_stays(data, home, tmp_path):
+    install_bundled(package(tmp_path / "elsewhere"), homes=[home])
+    assert set(actions(uninstall_bundled(data, homes=[home])).values()) == {"conflict"}
+
+
+@pytest.mark.parametrize("dropped", [False, True])
+def test_copies_of_a_source_in_no_package_are_told(data, home, dropped):
+    (data.parent / "__init__.py").unlink()
+    install_bundled(data, homes=[home], copy=True)
+    if dropped:
+        drop(data)
+    before = tree(home)
+    for row in uninstall_bundled(data, homes=[home]):
+        assert row["action"] == "conflict" and "in no package" in row["reason"]
+        assert row["found"] == ("other" if dropped else "copy")
+    assert len(uninstall_bundled(data, homes=[home], orphans=dropped)) == 2
+    assert tree(home) == before
+
+
+@pytest.mark.parametrize("name", ["other_pkg", "demo-pkg"])
+def test_a_package_that_does_not_hold_the_source_is_refused(data, home, name):
+    install_bundled(package(data.parent.parent, "other_pkg"), homes=[home], copy=True)
+    before = tree(home)
+    with pytest.raises(ValueError, match="that is 'demo_pkg'"):
+        uninstall_bundled(data, homes=[home], package=name, orphans=True)
+    shutil.rmtree(data.parent)
+    with pytest.raises(ValueError, match="import package"):
+        uninstall_bundled(data, homes=[home], package="demo-pkg")
+    assert tree(home) == before
+
+
+def test_a_folder_without_its_skill_file_is_no_longer_shipped(data, home):
+    install_bundled(data, homes=[home], copy=True)
+    (data / "skills/alpha/SKILL.md").unlink()  # a cache may keep the folder
+    rows = uninstall_bundled(data, homes=[home], orphans=True)
+    assert actions(rows) == {"alpha": "remove"}
+
+
+def test_an_edited_orphan_says_so(data, home):
+    install_bundled(data, homes=[home], copy=True)
+    (home / "skills/alpha/SKILL.md").write_text("mine")
+    drop(data)
+    rows = install_bundled(data, homes=[home], orphans=True)
+    assert {(r["action"], r["reason"]) for r in rows} == {
+        ("orphan", "edited since it was installed"),
+        ("orphan", "no longer shipped"),
+    }
+
+
+@pytest.mark.parametrize("how", ["relative", "user"])
+def test_the_source_may_be_relative_or_in_the_users_folder(data, home, monkeypatch, how):
+    install_bundled(data, homes=[home])
+    site = data.parent.parent
+    monkeypatch.chdir(site)
+    monkeypatch.setenv("HOME", str(site))
+    monkeypatch.setenv("USERPROFILE", str(site))
+    source = "demo_pkg/data" if how == "relative" else "~/demo_pkg/data"
+    rows = uninstall_bundled(source, homes=[home])
+    assert set(actions(rows).values()) == {"remove"} and len(rows) == 2

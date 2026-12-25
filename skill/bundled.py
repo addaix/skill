@@ -118,8 +118,14 @@ def _asset_name(path: Path) -> str:
 
 
 def _is_asset(src: Path) -> bool:
-    """Whether the package still ships ``src``."""
-    return os.path.isfile(src if src.parent.name == AGENTS_SUBDIR else src / "SKILL.md")
+    """Whether the package still ships ``src``; what is closed is not known to be gone."""
+    try:
+        file = src if src.parent.name == AGENTS_SUBDIR else src / "SKILL.md"
+        return stat.S_ISREG(file.stat().st_mode)
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
 
 
 def _is_link(path: Path) -> bool:
@@ -434,7 +440,8 @@ def install_bundled(
     the package runs from a throwaway install, such as ``uvx``, whose files go away).
     A copy placed here is replaced when the package's skill changed, without ``force``,
     as long as nobody edited it. ``orphans`` adds a row for each asset placed here that the
-    package no longer ships (dropped or renamed); :func:`uninstall_bundled` removes them.
+    package no longer ships (dropped or renamed), whatever ``only`` says;
+    :func:`uninstall_bundled` removes them, except those edited since.
     Returns one row per (home, asset) with these keys:
 
     - ``home``, ``name``: where and which asset;
@@ -455,6 +462,7 @@ def install_bundled(
         a home whose ``skills`` or ``agents`` is a link into a Python package's own data
         folder, or into another git checkout where a real file or folder has that name;
       - ``"orphan"``: only with ``orphans``: placed for an asset that is no longer there;
+        ``reason`` is ``no longer shipped``, or why :func:`uninstall_bundled` leaves it;
       - ``"error"``: it could not be looked at or placed; ``reason`` says why, a warning
         is given, and the other assets go on.
 
@@ -471,6 +479,8 @@ def install_bundled(
     []
     """
     source_dir = Path(source_dir).expanduser().resolve()
+    if orphans:
+        _check_source(source_dir)
     homes = [
         Path(h).expanduser() for h in (homes if homes is not None else claude_homes())
     ]
@@ -552,23 +562,71 @@ def _verdict(
     return "conflict", "something else there"
 
 
-def _is_link_of(dest: Path, src: Path) -> bool:
-    """Whether the link ``dest`` was placed for ``src``, be ``src`` there or gone."""
+def _check_source(source_dir: Path) -> None:
+    """Raise unless what ``source_dir`` ships can be known: of a mistyped folder, or a
+    closed one, every asset would seem to be dropped."""
+    folders = [source_dir / subdir for subdir in (SKILLS_SUBDIR, AGENTS_SUBDIR)]
+    folders = [folder for folder in folders if folder.is_dir()]
+    if not folders:
+        raise ValueError(
+            f"{source_dir} has no {SKILLS_SUBDIR!r} or {AGENTS_SUBDIR!r} folder, so what "
+            "is no longer shipped is not known"
+        )
+    for folder in folders:
+        os.listdir(folder)
+
+
+def _is_link_of(dest: Path, src: Path, package: str | None) -> bool:
+    """Whether the link ``dest`` was placed for ``src``, be ``src`` there or gone.
+
+    What counts is what the link says, not where it leads in the end: a link that goes
+    through another one, or a relative one, was made by somebody else. A link to the same
+    asset of the same package elsewhere counts when that install is gone (a removed
+    environment) or a throwaway one.
+    """
+    target = Path(os.readlink(dest).removeprefix("\\\\?\\"))  # (a prefix of Windows)
+    if not target.is_absolute():
+        return False
     try:
-        return dest.resolve() == src.resolve() or _is_stale(dest, src)
+        real = target.parent.resolve() / target.name
+        if real == src.parent.resolve() / src.name:
+            return True
+        return (
+            (real.parent.name, real.name) == (src.parent.name, src.name)
+            and package in {p.name for p in real.parents[:3]} - DATA_DIRS
+            and (_is_throwaway(real) or not dest.exists())
+        )
     except (OSError, RuntimeError):  # a loop, or closed: somebody else's
         return False
 
 
-def _entries(home: Path) -> list[tuple[Path, str]]:
-    """``(path, path relative to the home)`` of what may be an asset in ``home``; nothing
-    where its ``skills`` or ``agents`` is a package's own folder."""
-    found = []
-    for subdir, pattern in ((SKILLS_SUBDIR, "*"), (AGENTS_SUBDIR, "*.md")):
-        folder = home / subdir
-        if folder.is_dir() and _belongs_elsewhere(folder, home) != "package":
-            found += [(p, f"{subdir}/{p.name}") for p in sorted(folder.glob(pattern))]
-    return found
+def _placed_state(dest: Path, src: Path, package: str | None) -> str:
+    """``"ours"`` for a link or an unedited copy placed for ``src``, ``"edited"`` for a
+    copy changed since, ``"unknown"`` for a copy that may be ours: it was made from a
+    source outside any package, as ``src`` is. Else ``""``."""
+    if _is_link(dest):
+        return "ours" if _is_link_of(dest, src, package) else ""
+    state = _copied_state(dest, src, package=package)
+    if not state and _package_of(src) is None:
+        marker = _read_marker(dest)
+        placed = [marker.get(k, "") for k in ("key", "name", "package")]
+        state = "unknown" if placed == [None, _asset_name(src), None] else ""
+    return state
+
+
+def _entries(folder: Path, home: Path, source: Path) -> list[Path]:
+    """What may be an asset in ``folder`` (``home``'s ``skills`` or ``agents``); nothing
+    where that is ``source`` itself, or another package's own folder."""
+    try:
+        names = os.listdir(folder)
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+    if source.exists() and os.path.samefile(folder, source):
+        return []
+    if _belongs_elsewhere(folder, home) == "package":
+        return []
+    suffix = ".md" if folder.name == AGENTS_SUBDIR else ""
+    return [folder / name for name in sorted(names) if name.endswith(suffix)]
 
 
 def _take_away(dest: Path) -> None:
@@ -595,13 +653,17 @@ def uninstall_bundled(
 ) -> list[dict]:
     """Remove from each Claude home what :func:`install_bundled` placed for a package.
 
-    That is: a link to an asset of ``source_dir``, dangling ones included, and a copy with
-    the package's marker that nobody edited. Everything else stays: an edited copy, a
-    folder without a marker, what another package placed. ``orphans`` removes only what
-    was placed for an asset that the package no longer ships (dropped or renamed).
+    That is: a link to an asset of ``source_dir``, dangling ones included (also those that
+    lead to where the package was installed before), and a copy with the package's marker
+    that nobody edited. Everything else stays: an edited copy, a folder without a marker, a
+    link through another link, what another package placed, and a copy of a source that is
+    in no package, since nothing tells whose it is. ``orphans`` removes only what was
+    placed for an asset that the package no longer ships (dropped or renamed); it raises
+    ``ValueError`` for a ``source_dir`` without a ``skills`` or ``agents`` folder.
 
-    ``source_dir`` need not exist any more. The copies are then known by ``package``, the
-    name of the import package; by default it is the one that holds ``source_dir``.
+    Without ``orphans``, ``source_dir`` need not exist any more. The copies are then known
+    by ``package``, the name of the import package (not of the distribution); by default it
+    is the one that holds ``source_dir``, and naming another one raises ``ValueError``.
 
     Returns rows with the keys of :func:`install_bundled`, for what was placed here and
     for whatever else has the name of a bundled asset. ``action`` is ``"remove"`` (removed
@@ -612,45 +674,64 @@ def uninstall_bundled(
     []
     """
     source_dir = Path(source_dir).expanduser().resolve()
-    package = package or _package_of(source_dir / SKILLS_SUBDIR / "any")
+    if orphans:
+        _check_source(source_dir)
+    holder = _package_of(source_dir / SKILLS_SUBDIR / "any")
+    if package is not None and (
+        not package.isidentifier() or holder not in (None, package)
+    ):
+        raise ValueError(
+            f"package={package!r} is not the import package that holds {source_dir}"
+            + (f": that is {holder!r}" if holder else "")
+        )
+    package = package or holder
     homes = [
         Path(h).expanduser() for h in (homes if homes is not None else claude_homes())
     ]
     rows: list[dict] = []
-    for home in homes:
-        for dest, rel in _entries(home):
-            src = source_dir / rel
+
+    def failed(row: dict, error: Exception) -> None:
+        row["action"], row["reason"] = "error", str(error)
+        warnings.warn(f"{row['destination']} not removed: {error}", stacklevel=3)
+        rows.append(row)
+
+    for folder, home in [
+        (h / d, h) for h in homes for d in (SKILLS_SUBDIR, AGENTS_SUBDIR)
+    ]:
+        source = source_dir / folder.name
+        try:
+            entries = _entries(folder, home, source)
+        except (OSError, RuntimeError) as error:
+            failed(_row(home, source, folder), error)
+            continue
+        for dest in entries:
+            src = source / dest.name
             shipped = _is_asset(src)
             if shipped and orphans:
                 continue
             row = _row(home, src, dest)
             try:
-                if _is_link(dest):
-                    row["found"] = "link"
-                    state = "ours" if _is_link_of(dest, src) else ""
-                else:
-                    row["found"] = (
-                        "copy" if shipped and _is_ours(dest, src) else "other"
-                    )
-                    state = _copied_state(dest, src, package=package)
+                state = _placed_state(dest, src, package)
                 if not state and not shipped:
                     continue  # nothing to do with this package
+                same = shipped and not _is_link(dest) and _is_ours(dest, src)
+                row["found"] = _found(dest, ours=same)
                 row["action"] = "remove" if state == "ours" else "conflict"
                 row["reason"] = {
                     "ours": "placed for this package"
                     if shipped
                     else "no longer shipped",
                     "edited": "edited since it was installed",
+                    "unknown": "a copy of a source in no package: whose is not known",
                     "": "not placed by this package",
                 }[state]
                 if state == "ours" and not dry_run:
-                    method = "symlink" if row["found"] == "link" else "copy"
+                    method = "symlink" if _is_link(dest) else "copy"
                     _take_away(dest)
                     row["method"] = method
-            except (OSError, ValueError) as error:
-                row["action"], row["reason"] = "error", str(error)
-                warnings.warn(f"{dest} not removed: {error}", stacklevel=2)
-            rows.append(row)
+                rows.append(row)
+            except (OSError, RuntimeError, ValueError) as error:
+                failed(row, error)
     return rows
 
 
